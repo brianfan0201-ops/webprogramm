@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>登入與註冊 | MiniClass</title>
+</head>
+<body>
+    <header class="header">
+        <span class="logo-placeholder" role="img" aria-label="MiniClass Logo 預留位置">MiniClass Logo（預留）</span>
+        <h1>MiniClass</h1>
+        <p>輕量化數位教學平台，串連課程、作業與學習成果。</p>
+    </header>
+
+    <main id="main-content" class="main-content">
+        <p id="preview-note">此為靜態介面展示。登入與註冊尚未開放，表單不會送出資料。</p>
+        <section id="login-section" class="section" aria-labelledby="login-title">
+            <h2 id="login-title">登入</h2>
+            <!-- method="dialog" 且不位於 dialog 內：執行原生驗證後不提交、不導頁。
+                 後續串接 POST /api/auth/login 時，由 JavaScript 接管 submit。 -->
+            <form id="login-form" method="dialog" aria-describedby="preview-note login-error">
+                <div class="form-group">
+                    <label for="login-email" class="form-label">Email（必填）</label>
+                    <input id="login-email" class="form-control" name="email" type="email" autocomplete="username" maxlength="254" required>
+                </div>
+                <div class="form-group">
+                    <label for="login-password" class="form-label">密碼（必填）</label>
+                    <input id="login-password" class="form-control" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" aria-describedby="login-password-help" required>
+                    <p id="login-password-help">密碼長度為 8 至 128 個字元。</p>
+                    <button id="toggle-password-btn" class="btn btn-secondary" type="button" aria-controls="login-password" aria-pressed="false" disabled>顯示／隱藏密碼（待開放）</button>
+                </div>
+                <p id="login-error" class="form-error" role="alert"></p>
+                <button id="login-btn" class="btn btn-primary" type="submit">登入（展示）</button>
+            </form>
+            <p>還沒有帳號？<a href="#register-section">前往註冊</a></p>
+        </section>
+
+        <section id="register-section" class="section" aria-labelledby="register-title">
+            <h2 id="register-title">註冊</h2>
+            <!-- 同登入表單，method="dialog" 保留原生驗證而不發出請求。
+                 預計串接 POST /api/auth/register；密碼一致性與教師授權交由後續實作。 -->
+            <form id="register-form" method="dialog" aria-describedby="preview-note register-error">
+                <div class="form-group">
+                    <label for="register-name" class="form-label">使用者姓名（必填）</label>
+                    <input id="register-name" class="form-control" name="name" type="text" autocomplete="name" minlength="1" maxlength="50" required>
+                </div>
+                <div class="form-group">
+                    <label for="register-email" class="form-label">Email（必填）</label>
+                    <input id="register-email" class="form-control" name="email" type="email" autocomplete="username" maxlength="254" required>
+                </div>
+                <div class="form-group">
+                    <label for="register-password" class="form-label">密碼（必填）</label>
+                    <input id="register-password" class="form-control" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" aria-describedby="register-password-help" required>
+                    <p id="register-password-help">請設定 8 至 128 個字元的密碼。</p>
+                </div>
+                <div class="form-group">
+                    <label for="confirm-password" class="form-label">確認密碼（必填）</label>
+                    <input id="confirm-password" class="form-control" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" aria-describedby="confirm-password-help" required>
+                    <p id="confirm-password-help">請再次輸入密碼；密碼一致性檢查尚未開放。</p>
+                </div>
+                <div class="form-group">
+                    <label for="register-role" class="form-label">身分（必填）</label>
+                    <select id="register-role" class="form-control" name="role" aria-describedby="register-role-help" required>
+                        <option value="">請選擇身分</option>
+                        <option value="student">學生</option>
+                        <option value="teacher">教師</option>
+                    </select>
+                    <p id="register-role-help">身分選擇僅供展示，正式教師權限須經授權。</p>
+                </div>
+                <p id="register-error" class="form-error" role="alert"></p>
+                <button id="register-btn" class="btn btn-primary" type="submit">註冊（展示）</button>
+            </form>
+            <p>已有帳號？<a href="#login-section">返回登入</a></p>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <p>MiniClass · 課程與作業管理平台</p>
+    </footer>
+</body>
+</html>
