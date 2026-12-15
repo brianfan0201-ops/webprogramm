@@ -4,15 +4,19 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>個人首頁 | MiniClass</title>
+    <script src="js/auth.js" defer></script>
+    <script src="js/courses.js" defer></script>
+    <script src="js/pages/dashboard.js" defer></script>
+    <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body hidden>
     <a class="skip-link" href="#main-content">跳至主要內容</a>
     <header class="header">
         <a class="brand" href="index.html">MiniClass</a>
         <button id="menu-toggle-btn" class="btn btn-secondary" type="button" aria-label="開啟手機版選單（待開放）" aria-controls="sidebar" disabled>選單（待開放）</button>
-        <p>使用者：<span id="user-name" data-field="user-name">王小明（示例）</span> · 身分：<span id="user-role" data-field="user-role">教師／學生（展示）</span></p>
+        <p>使用者：<span id="user-name" data-field="user-name">載入中…</span> · 身分：<span id="user-role" data-field="user-role">載入中…</span></p>
         <button id="account-btn" class="btn btn-secondary" type="button" disabled>個人帳號（待開放）</button>
-        <button id="logout-btn" class="btn btn-secondary" type="button" disabled>登出（待開放）</button>
+        <button id="logout-btn" class="btn btn-secondary" type="button" disabled>登出</button>
     </header>
 
     <aside id="sidebar" class="sidebar">
@@ -27,18 +31,18 @@
     <main id="main-content" class="main-content">
         <header class="page-header">
             <h1>個人首頁</h1>
-            <p>歡迎回來，<span data-field="user-name">王小明（示例）</span>！</p>
-            <p>目前身分：<span data-field="user-role">教師／學生（展示）</span></p>
-            <p>我的課程數量：<span id="course-count" data-field="course-count">1</span> 門（示例）</p>
-            <p id="preview-note">以下為靜態示例，同時展示教師與學生介面。課程搜尋、建立與加入尚未開放，表單不會送出資料。</p>
+            <p id="welcome-message"></p>
+            <p>歡迎回來，<span data-field="user-name">載入中…</span>！</p>
+            <p>目前身分：<span data-field="user-role">載入中…</span></p>
+            <p>我的課程數量：<span id="course-count" data-field="course-count">0</span> 門</p>
+            <p id="preview-note">課程變更只會保存在這個瀏覽器。</p>
         </header>
 
-        <!-- 後續由登入身分控制 data-role 區塊顯示，後端仍須驗證權限。 -->
-        <section class="section" data-role="teacher" aria-labelledby="teacher-actions-title">
+        <!-- 由 auth.js 控制 data-role 區塊顯示，正式權限仍須後端驗證。 -->
+        <section class="section" data-role="teacher" hidden aria-labelledby="teacher-actions-title">
             <h2 id="teacher-actions-title">教師專區：建立課程</h2>
-            <button id="create-course-btn" class="btn btn-primary" type="button" aria-controls="create-course-form" disabled>建立課程（待開放）</button>
-            <!-- 預計 POST /api/courses；dialog 方法在無 dialog 祖先時不提交。 -->
-            <form id="create-course-form" method="dialog" aria-describedby="preview-note create-course-error">
+            <button id="create-course-btn" class="btn btn-primary" type="button" aria-controls="create-course-form" aria-expanded="false">建立課程</button>
+            <form id="create-course-form" method="dialog" hidden aria-describedby="preview-note create-course-error">
                 <div class="form-group">
                     <label for="create-course-name" class="form-label">課程名稱（必填）</label>
                     <input id="create-course-name" class="form-control" name="name" type="text" minlength="1" maxlength="100" required>
@@ -48,63 +52,55 @@
                     <textarea id="create-course-description" class="form-control" name="description" rows="4" minlength="1" maxlength="1000" required></textarea>
                 </div>
                 <p id="create-course-error" class="form-error" role="alert"></p>
-                <button id="confirm-create-course-btn" class="btn btn-primary" type="submit">確認建立（展示）</button>
-                <button class="btn btn-secondary" type="button" data-action="cancel-create-course" disabled>取消（待開放）</button>
+                <button id="confirm-create-course-btn" class="btn btn-primary" type="submit">確認建立</button>
+                <button class="btn btn-secondary" type="button" data-action="cancel-create-course">取消</button>
             </form>
         </section>
 
-        <section class="section" data-role="student" aria-labelledby="student-actions-title">
+        <section class="section" data-role="student" hidden aria-labelledby="student-actions-title">
             <h2 id="student-actions-title">學生專區：加入課程</h2>
-            <button id="join-course-btn" class="btn btn-primary" type="button" aria-controls="join-course-form" disabled>加入課程（待開放）</button>
-            <!-- 預計 POST /api/courses/join；代碼長度與格式待團隊確認。 -->
-            <form id="join-course-form" method="dialog" aria-describedby="preview-note join-course-error">
+            <button id="join-course-btn" class="btn btn-primary" type="button" aria-controls="join-course-form" aria-expanded="false">加入課程</button>
+            <form id="join-course-form" method="dialog" hidden aria-describedby="preview-note join-course-error">
                 <div class="form-group">
                     <label for="join-course-code" class="form-label">課程代碼（必填）</label>
                     <input id="join-course-code" class="form-control" name="code" type="text" minlength="1" maxlength="32" spellcheck="false" aria-describedby="join-course-help" required>
-                    <p id="join-course-help">請輸入教師提供的課程代碼，例如 WEB101。</p>
+                    <p id="join-course-help">請輸入教師提供的加入代碼，英文字母不分大小寫。</p>
                 </div>
                 <p id="join-course-error" class="form-error" role="alert"></p>
-                <button id="confirm-join-course-btn" class="btn btn-primary" type="submit">確認加入（展示）</button>
-                <button class="btn btn-secondary" type="button" data-action="cancel-join-course" disabled>取消（待開放）</button>
+                <button id="confirm-join-course-btn" class="btn btn-primary" type="submit">確認加入</button>
+                <button class="btn btn-secondary" type="button" data-action="cancel-join-course">取消</button>
             </form>
         </section>
 
         <section id="course-list" class="section course-list" aria-labelledby="course-list-title">
             <h2 id="course-list-title">我的課程</h2>
             <div class="form-group" role="search" aria-label="搜尋我的課程">
-                <label for="course-search" class="form-label">搜尋課程（待開放）</label>
-                <input id="course-search" class="form-control" name="search" type="search" maxlength="100" placeholder="輸入課程名稱" aria-describedby="preview-note">
-                <button id="course-search-btn" class="btn btn-secondary" type="button" disabled>搜尋（待開放）</button>
+                <label for="course-search" class="form-label">搜尋課程</label>
+                <input id="course-search" class="form-control" name="search" type="search" maxlength="100" placeholder="搜尋課程名稱、課號或教師">
+                <button id="course-search-btn" class="btn btn-secondary" type="button">搜尋</button>
             </div>
-            <!-- GET /api/courses 的顯示容器；同一課程分別示範兩種角色，不重複計數。 -->
+            <p id="course-list-status" role="status"></p>
             <p id="course-list-error" class="form-error" role="alert"></p>
-            <section class="section" data-role="teacher" aria-labelledby="teacher-courses-title">
+            <section class="section" data-role="teacher" hidden aria-labelledby="teacher-courses-title">
                 <h3 id="teacher-courses-title">教師：已建立的課程</h3>
-                <div id="teacher-course-list" class="course-list">
-                    <article class="card course-card" data-course-id="course001" aria-labelledby="teacher-course-title">
-                        <h4 id="teacher-course-title">網頁程式設計</h4>
-                        <p>學習 HTML、CSS 與 JavaScript，完成小組網站專案。</p>
-                        <p>授課教師：王小明</p>
-                        <p>修課人數：2 人</p>
-                        <a class="btn btn-primary" href="course.html?id=course001">進入課程：網頁程式設計</a>
-                    </article>
-                </div>
+                <div id="teacher-course-list" class="course-list"></div>
             </section>
-            <section class="section" data-role="student" aria-labelledby="student-courses-title">
+            <section class="section" data-role="student" hidden aria-labelledby="student-courses-title">
                 <h3 id="student-courses-title">學生：已加入的課程</h3>
-                <div id="student-course-list" class="course-list">
-                    <article class="card course-card" data-course-id="course001" aria-labelledby="student-course-title">
-                        <h4 id="student-course-title">網頁程式設計</h4>
-                        <p>學習 HTML、CSS 與 JavaScript，完成小組網站專案。</p>
-                        <p>授課教師：王小明</p>
-                        <a class="btn btn-primary" href="course.html?id=course001">進入課程：網頁程式設計</a>
-                    </article>
-                </div>
+                <div id="student-course-list" class="course-list"></div>
             </section>
-            <!-- 目前顯示空狀態供檢查；串接後僅在課程列表為空時顯示。 -->
-            <section id="course-empty-state" class="empty-state" data-state="empty" aria-labelledby="course-empty-title">
-                <h3 id="course-empty-title">尚無課程時的畫面（示例）</h3>
-                <p>目前尚無課程。教師可建立課程，學生可向教師取得課程代碼後加入。</p>
+            <template id="course-card-template">
+                <article class="card course-card">
+                    <h4></h4>
+                    <p data-field="description"></p>
+                    <p data-field="teacher"></p>
+                    <p data-field="member-count"></p>
+                    <a class="btn btn-primary">進入課程</a>
+                </article>
+            </template>
+            <section id="course-empty-state" class="empty-state" hidden data-state="empty" aria-labelledby="course-empty-title">
+                <h3 id="course-empty-title">尚無課程</h3>
+                <p>教師可建立課程，學生可向教師取得課程代碼後加入。</p>
             </section>
         </section>
     </main>

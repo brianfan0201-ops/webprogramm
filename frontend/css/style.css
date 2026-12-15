@@ -1,0 +1,1070 @@
+/* MiniClass ・ 山間學堂 */
+:root {
+    color-scheme: light;
+    --paper: #f6f6ee;
+    --sheet: #fffef9;
+    --ink: #1d3832;
+    --muted: #566b62;
+    --pine: #185347;
+    --deep: #103e35;
+    --jade: #287361;
+    --mist: #e6f1e8;
+    --line: #dce3d8;
+    --rule: #adbfb2;
+    --gold: #bb7731;
+    --sand: #fcf2db;
+    --rust: #973c2e;
+    --blush: #fff0e9;
+    --serif: Georgia, "Noto Serif TC", "Source Han Serif TC", "Songti TC",
+        "Noto Serif CJK TC", "華文宋體", "新細明體", PMingLiU, serif;
+    --display: Georgia, "Noto Serif TC", "Source Han Serif TC", "Songti TC",
+        "Kaiti TC", "標楷體", DFKai-SB, var(--serif);
+    --pad: clamp(1.125rem, 2.4vw, 2rem);
+    --radius: clamp(1.4rem, 2vw, 2rem);
+    --shadow: 0 8px 24px -14px rgb(29 56 50 / 14%);
+    --ease: cubic-bezier(.2, .7, .2, 1);
+
+    /* 單色遮罩，隨文字變色 */
+    --mail: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='4' width='20' height='16' rx='4'/%3E%3Cpath d='m3 6 7 6q2 1.5 4 0l7-6'/%3E%3C/svg%3E");
+    --lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='10' width='16' height='12' rx='3'/%3E%3Cpath d='M7 10V7a5 5 0 0 1 10 0v3m-5 5v2'/%3E%3C/svg%3E");
+    --eye: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12Q12-3 22 12Q12 27 2 12Z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+    --closed: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 10q10 13 20 0M5 14l-2 3m16-3 2 3m-9-1v4'/%3E%3C/svg%3E");
+    --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12h17m-6-6 6 6-6 6'/%3E%3C/svg%3E");
+    --info: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='M11 11h1v6m-1.5 0h3M12 7v.5' stroke-width='2'/%3E%3C/svg%3E");
+    --home: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11q0-1 1-2l7-6q1-.8 2 0l7 6q1 1 1 2v7q0 3-3 3h-3v-6a3 3 0 0 0-6 0v6H6q-3 0-3-3Z'/%3E%3C/svg%3E");
+    --books: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='4' width='5' height='17' rx='1'/%3E%3Crect x='7' y='4' width='5' height='17' rx='1'/%3E%3Cpath d='M2 8h10M2 17h10M13 6l5-1 4 15-5 1z'/%3E%3C/svg%3E");
+    --exit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 4H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h5m-1-8h11m-5-5 5 5-5 5'/%3E%3C/svg%3E");
+    --search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='m15 15 6 6'/%3E%3C/svg%3E");
+    --code: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16'/%3E%3C/svg%3E");
+    --task: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='16' height='18' rx='3'/%3E%3Crect x='8' y='2' width='8' height='5' rx='2' fill='white'/%3E%3Cpath d='m8 14 3 3 5-6'/%3E%3C/svg%3E");
+    --user: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3Cpath d='M4 21v-1a8 6 0 1 1 16 0v1Z'/%3E%3C/svg%3E");
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+/* 登入檢查、師生區塊與註冊表單均由 JS 切換 hidden。 */
+[hidden] { display: none !important; }
+
+html {
+    scroll-behavior: smooth;
+    scroll-padding-block: 1.5rem;
+    background: var(--paper);
+}
+
+body {
+    min-height: 100vh;
+    min-height: 100svh;
+    margin: 0;
+    color: var(--ink);
+    font: 500 1rem/1.85 var(--serif);
+    letter-spacing: .035em;
+    font-variant-numeric: lining-nums;
+    line-break: strict;
+    overflow-wrap: anywhere;
+    text-autospace: ideograph-alpha ideograph-numeric;
+    text-spacing-trim: space-all;
+    -webkit-text-size-adjust: 100%;
+    accent-color: var(--jade);
+}
+
+::selection { background: #fee1ab; color: var(--deep); }
+
+h1, h2, h3, h4, p, dl, dd, ul { margin: 0; }
+
+h1, h2, h3, h4 {
+    color: var(--deep);
+    font: 700 1.125rem/1.45 var(--display);
+    text-wrap: balance;
+    letter-spacing: .055em;
+}
+
+h1 { font-size: clamp(1.85rem, 3vw, 2.65rem); }
+h2 { font-size: clamp(1.25rem, 1.7vw, 1.5rem); }
+h3 { font-size: 1.1rem; }
+h4 { font-size: 1.25rem; }
+p { text-wrap: pretty; }
+:where(main, section, article, form, div) { min-width: 0; }
+
+a {
+    color: var(--jade);
+    font-weight: 700;
+    text-decoration-color: #8db8a4;
+    text-underline-offset: .28em;
+    text-decoration-thickness: 1px;
+    transition: color .2s, text-decoration-color .2s, text-underline-offset .2s;
+}
+
+a:hover {
+    color: var(--deep);
+    text-decoration-color: var(--gold);
+    text-underline-offset: .4em;
+}
+
+:focus-visible {
+    outline: 3px solid #29786a;
+    outline-offset: 4px;
+}
+
+.skip-link {
+    position: fixed;
+    inset: .75rem auto auto .75rem;
+    z-index: 2;
+    padding: .5rem 1rem;
+    border-radius: 1rem;
+    transform: translateY(-180%);
+    background: var(--sheet);
+    transition: transform .2s var(--ease);
+}
+
+.skip-link:focus { transform: none; }
+
+/* 輸入與回饋 */
+.form-group { margin-bottom: 1.25rem; }
+
+.form-label {
+    display: block;
+    margin-bottom: .45rem;
+    font-weight: 700;
+    transition: color .2s, translate .25s var(--ease);
+}
+
+.form-group:focus-within > label {
+    color: var(--jade);
+    translate: 2px 0;
+}
+
+.form-control {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 3.125rem;
+    padding: .72rem 1rem;
+    border: 1px solid var(--rule);
+    border-radius: 1rem;
+    background: #fff;
+    color: var(--ink);
+    caret-color: var(--jade);
+    font: inherit;
+    font-variant-numeric: lining-nums;
+    line-height: 1.5;
+    letter-spacing: .02em;
+    text-autospace: no-autospace;
+    transition: background-color .2s, border-color .2s, box-shadow .25s;
+}
+
+.form-control::placeholder { color: #66766d; }
+.form-control:hover { border-color: #799788; }
+.form-control:focus {
+    border-color: var(--jade);
+    box-shadow: inset 0 -2px var(--jade);
+    background: #fcfffc;
+    outline: 2px solid transparent;
+}
+
+textarea.form-control { resize: vertical; }
+select.form-control { cursor: pointer; }
+.form-control:user-invalid { border-color: var(--rust); }
+.form-control[type="password"] { letter-spacing: .16em; }
+input::-ms-reveal { display: none; }
+
+.form-group > p {
+    margin-top: .42rem;
+    color: var(--muted);
+    font-size: .875rem;
+    line-height: 1.75;
+}
+
+.form-error:not(:empty) {
+    margin-block: .75rem 1rem;
+    padding: .7rem 1rem;
+    border-radius: .875rem;
+    background: var(--blush);
+    color: var(--rust);
+    font-size: .9375rem;
+    animation: feedback .32s var(--ease);
+}
+
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .55rem;
+    max-width: 100%;
+    min-height: 2.8rem;
+    padding: .65rem 1.2rem;
+    border: 1px solid transparent;
+    border-radius: 2rem;
+    cursor: pointer;
+    font: 700 .9375rem/1.55 var(--serif);
+    letter-spacing: .045em;
+    text-align: center;
+    text-decoration: none;
+    vertical-align: middle;
+    transition: color .2s, background-color .24s, border-color .2s,
+        transform .3s var(--ease), box-shadow .3s var(--ease);
+}
+
+.btn-primary {
+    background: var(--pine);
+    color: #fffef4;
+}
+
+.btn-secondary {
+    border-color: var(--line);
+    background: var(--sheet);
+    color: var(--pine);
+}
+
+.btn-danger {
+    background: var(--blush);
+    color: var(--rust);
+    border-color: #e5c7ba;
+}
+
+.btn:disabled {
+    background: #f1f3ed;
+    border-color: #e4e8df;
+    color: #657069;
+    cursor: not-allowed;
+    font-weight: 500;
+}
+
+@media (hover: hover) {
+    .btn-primary:enabled:hover, a.btn-primary:hover {
+        color: white;
+        background: var(--deep);
+        transform: translateY(-2px);
+        box-shadow: 0 9px 15px -10px var(--pine);
+    }
+
+    .btn-secondary:enabled:hover { background: var(--mist); }
+    .btn-danger:enabled:hover { background: var(--rust); color: white; }
+}
+
+.btn:not(:disabled):active {
+    transform: translateY(1px) scale(.985);
+    box-shadow: none;
+}
+
+:where(.nav-link, #logout-btn, #preview-note, #assignment-integration-note,
+    .page-header > a, #toggle-password-btn)::before,
+:where(#login-btn, .course-card > .btn)::after {
+    content: "";
+    flex: none;
+    width: 1.3em;
+    height: 1.3em;
+    background-color: currentColor;
+    mask: var(--icon, var(--arrow)) center / contain no-repeat;
+    transition: transform .3s var(--ease);
+}
+
+:is(#login-btn, .course-card > .btn)::after { --icon: var(--arrow); }
+:is(#login-btn, .course-card > .btn):hover::after { transform: translateX(4px); }
+
+#preview-note, #assignment-integration-note {
+    --icon: var(--info);
+    display: flex;
+    align-items: flex-start;
+    gap: .65rem;
+    color: var(--muted);
+    font-size: .875rem;
+    line-height: 1.85;
+}
+
+:is(#preview-note, #assignment-integration-note)::before {
+    margin-top: .27em;
+    color: var(--gold);
+}
+
+.footer {
+    grid-column: 1 / -1;
+    padding: 1.5rem 0;
+    color: var(--muted);
+    font-size: .875rem;
+    text-align: center;
+    letter-spacing: .06em;
+}
+
+/* 登入與註冊。插畫的鐘樓在左側 26%，品牌與它對齊。 */
+body:has(#login-form) {
+    --sky: #fcf2dd;
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: 52% minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    background: var(--sky);
+}
+
+body:has(#login-form)::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background:
+        linear-gradient(transparent 88%, rgb(13 41 31 / 57%)),
+        url("../images/campus.webp") 26% 46% / cover no-repeat;
+    animation: arrive 1s var(--ease);
+}
+
+.header:has(.logo-placeholder) {
+    align-self: start;
+    margin: clamp(3rem, 13svh, 12rem) auto 0;
+    padding-inline: 1rem;
+    text-align: center;
+    color: var(--pine);
+    animation: rise .8s var(--ease) backwards;
+}
+
+.logo-placeholder { display: none; }
+.header:has(.logo-placeholder)::before, .brand::before {
+    content: "";
+    display: block;
+    background: url("../images/book.svg") center / contain no-repeat;
+    aspect-ratio: 96 / 76;
+}
+
+.header:has(.logo-placeholder)::before {
+    width: clamp(4.25rem, 9svh, 6.5rem);
+    margin: 0 auto .75rem;
+    transform-origin: center bottom;
+    animation: unfold .85s var(--ease) backwards;
+}
+
+.header h1, .brand {
+    color: var(--deep);
+    font: 700 clamp(3.75rem, 5.8vw, 6.25rem)/1.16 Georgia, "Times New Roman", serif;
+    letter-spacing: -.027em;
+}
+
+.header h1 + p {
+    margin-top: 1rem;
+    font: 600 clamp(1rem, 1.33vw, 1.35rem)/1.85 var(--display);
+    letter-spacing: .065em;
+    text-wrap: pretty;
+    animation: rise .7s .15s var(--ease) backwards;
+}
+
+.main-content:has(#login-form) {
+    align-self: center;
+    justify-self: center;
+    display: flex;
+    flex-direction: column;
+    width: min(30.5rem, 90%);
+    margin: 3rem 7% 1rem 0;
+    padding: clamp(2rem, 4.5vh, 3rem) clamp(1.75rem, 3.45vw, 3.25rem) 2rem;
+    background: rgb(255 254 249 / 98%);
+    border: 1px solid #fff;
+    border-radius: clamp(1.75rem, 2.6vw, 2.7rem);
+    box-shadow: 0 22px 54px -20px rgb(34 49 30 / 26%), 0 4px 14px rgb(68 62 29 / 5%);
+    animation: rise .75s .08s var(--ease) backwards;
+}
+
+.main-content:has(#login-form) > #preview-note {
+    order: 1;
+    margin-top: 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px dashed #d4d8c7;
+}
+
+#login-section, #register-section {
+    animation: rise .42s var(--ease) backwards;
+}
+
+#login-title, #register-title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1.05rem;
+    margin-bottom: 1.8rem;
+    font-size: 2rem;
+    letter-spacing: .12em;
+    text-indent: .12em;
+}
+
+:is(#login-title, #register-title)::before,
+:is(#login-title, #register-title)::after {
+    content: "";
+    width: 1.48em;
+    height: .78em;
+    background: url("../images/sprig.svg") center / contain no-repeat;
+    transition: rotate .4s var(--ease);
+}
+
+:is(#login-title, #register-title)::before { transform: scaleX(-1); }
+:is(#login-section, #register-section):focus-within h2::before { rotate: 7deg; }
+:is(#login-section, #register-section):focus-within h2::after { rotate: -7deg; }
+
+:is(#login-form, #register-form) .form-group {
+    position: relative;
+    --field-height: 3.375rem;
+}
+
+.form-label:has(+ input[type="email"]) { --icon: var(--mail); }
+.form-label[for="register-name"] { --icon: var(--user); }
+
+:is(#login-form, #register-form) .form-control {
+    height: var(--field-height);
+}
+
+:is(#login-form, #register-form) input { padding-inline-start: 3rem; }
+
+/* 圖示跟隨標籤的底緣，文字放大或換行仍與輸入欄置中。 */
+:is(#login-form, #register-form) label:has(+ input) { position: relative; }
+:is(#login-form, #register-form) label:has(+ input)::before {
+    content: "";
+    position: absolute;
+    inset: calc(100% + .45rem + var(--field-height) / 2) auto auto 1rem;
+    width: 1.32rem;
+    height: 1.32rem;
+    translate: 0 -50%;
+    background: #6d8477;
+    mask: var(--icon, var(--lock)) center / contain no-repeat;
+    pointer-events: none;
+    transition: background-color .25s, scale .3s var(--ease);
+}
+
+:is(#login-form, #register-form) .form-group:focus-within label::before {
+    background: var(--pine);
+    scale: 1.08;
+}
+
+#login-password { padding-inline-end: 3.2rem; }
+
+#toggle-password-btn {
+    --icon: var(--eye);
+    position: absolute;
+    top: calc(1.85rem + .45rem + var(--field-height) / 2);
+    right: .3rem;
+    translate: 0 -50%;
+    width: 2.75rem;
+    height: 2.75rem;
+    min-height: 0;
+    padding: 0;
+    font-size: 0;
+    color: var(--muted);
+    background: transparent;
+    border: 0;
+}
+
+#toggle-password-btn::before { width: 1.35rem; height: 1.35rem; }
+#toggle-password-btn:hover { background: var(--mist); }
+#toggle-password-btn[aria-pressed="true"] { --icon: var(--closed); color: var(--jade); }
+#toggle-password-btn[aria-pressed="true"]::before { animation: feedback .26s var(--ease); }
+#toggle-password-btn:focus-visible { outline-offset: -2px; }
+
+#login-btn, #register-btn {
+    width: 100%;
+    min-height: 3.375rem;
+    margin-top: .45rem;
+    font-size: 1.125rem;
+    letter-spacing: .12em;
+    gap: .9rem;
+}
+
+#login-btn:disabled::after {
+    mask: none;
+    background: none;
+    border: 2px solid;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+}
+
+:is(#login-section, #register-section) > p {
+    margin-top: 1.35rem;
+    font-size: .96rem;
+    text-align: center;
+}
+
+:is(#login-section, #register-section) a { margin-inline-start: .45rem; }
+
+body:has(#login-form) .footer {
+    color: #fffef4;
+    font-weight: 600;
+    text-shadow: 0 1px 3px #183728;
+    padding-block: .75rem 1.25rem;
+}
+
+/* 登入後的頁首。兩個導覽連結常駐，不依賴尚未開放的選單。 */
+body:has(.sidebar) {
+    --gutter: max(4vw, (100% - 77rem) / 2);
+    display: grid;
+    grid-template-columns: auto 1fr auto auto auto;
+    grid-template-rows: auto 1fr auto;
+    align-items: center;
+    column-gap: 1rem;
+    padding-inline: var(--gutter);
+}
+
+.header:has(.brand) { display: contents; }
+
+.brand {
+    grid-area: 1 / 1;
+    display: flex;
+    gap: .65rem;
+    align-items: center;
+    font-size: 1.8rem;
+    text-decoration: none;
+    padding-block: 1.3rem;
+}
+
+.brand::before {
+    width: 2.8rem;
+    transition: transform .4s var(--ease);
+}
+
+.brand:hover::before { transform: rotate(-6deg) translateY(-2px); }
+#menu-toggle-btn:disabled { display: none; }
+.sidebar { grid-area: 1 / 2; margin-left: 1.5vw; }
+
+.sidebar ul {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    padding: 0;
+}
+
+.nav-link {
+    --icon: var(--home);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .55rem;
+    min-height: 2.875rem;
+    padding-inline: 1.1rem;
+    border-radius: 2rem;
+    color: var(--muted);
+    text-decoration: none;
+    transition: background-color .2s, color .2s;
+}
+
+.nav-link[href*="#course-list"] { --icon: var(--books); }
+.nav-link:hover { background: var(--mist); color: var(--pine); }
+.nav-link:hover::before { transform: translateY(-2px); }
+.nav-link[aria-current="page"],
+body:has(#course-title, #course-list:target) .nav-link[href*="#course-list"] {
+    background: var(--pine);
+    color: var(--sheet);
+}
+body:has(#course-list:target) .nav-link[aria-current] {
+    background: transparent;
+    color: var(--muted);
+}
+
+.header:has(.brand) > p {
+    grid-area: 1 / 3;
+    color: var(--muted);
+    font-size: .9rem;
+}
+
+#user-name, #user-role { color: var(--pine); font-weight: 700; }
+#account-btn { grid-area: 1 / 4; font-size: .84rem; padding-inline: .8rem; }
+#logout-btn { grid-area: 1 / 5; --icon: var(--exit); }
+
+.sidebar ~ main {
+    grid-column: 1 / -1;
+    align-self: start;
+    display: grid;
+    reading-flow: grid-rows;
+    grid-template-columns: minmax(0, 1.45fr) minmax(21rem, 1fr);
+    align-items: start;
+    gap: 1.5rem;
+    padding-top: .75rem;
+}
+
+.page-header {
+    grid-column: 1 / -1;
+    position: relative;
+    isolation: isolate;
+    padding: var(--pad);
+    border-radius: var(--radius);
+    background: #fcf1db;
+    animation: rise .55s var(--ease) backwards;
+}
+
+.page-header::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 0 48%;
+    border-radius: inherit;
+    background: url("../images/campus.webp") left 69% / cover no-repeat;
+    mask-image: linear-gradient(90deg, transparent, black 27%);
+}
+
+.page-header > * { max-width: 49%; }
+.page-header > a {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    margin-bottom: .6rem;
+    font-size: .9375rem;
+    text-decoration: none;
+}
+
+.page-header > a::before { transform: rotate(180deg); }
+.page-header > a:hover::before { transform: translateX(-4px) rotate(180deg); }
+#welcome-message { margin-block: .45rem; font-size: 1.15rem; color: var(--pine); }
+
+.page-header:has(#welcome-message) {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 1rem;
+    align-items: baseline;
+    padding-right: 51%;
+}
+
+.page-header:has(#welcome-message) > * { max-width: 100%; }
+.page-header :is(h1, #welcome-message, #preview-note) { flex-basis: 100%; }
+.page-header > p:has(span) { font-size: .94rem; }
+.page-header span { color: var(--pine); font-weight: 700; }
+.page-header #preview-note { margin-top: .9rem; color: #58634e; }
+
+/* 主區塊與表單 */
+.sidebar ~ main > .section {
+    padding: var(--pad);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--sheet);
+    box-shadow: var(--shadow);
+    animation: rise .55s .08s var(--ease) backwards;
+}
+
+.sidebar ~ main > .section:nth-child(even) { animation-delay: .14s; }
+.sidebar ~ main h2 {
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+    margin-bottom: 1.2rem;
+}
+
+.sidebar ~ main h2::before {
+    content: "";
+    width: .35rem;
+    height: 1em;
+    flex: none;
+    border-radius: 1rem;
+    background: #d99a4a;
+}
+
+.section .section {
+    margin-top: 1.5rem;
+    padding-top: 1.4rem;
+    border-top: 1px solid var(--line);
+}
+
+.section h3 { margin-bottom: 1rem; }
+.sidebar ~ main form { margin-top: 1rem; }
+.sidebar ~ main :is(form, .section) > button { margin: .25rem .2rem .25rem 0; }
+.sidebar ~ main :is(form, .section) > .btn:disabled { font-size: .875rem; }
+.sidebar ~ main .section > h2 + button:disabled {
+    padding: 0;
+    min-height: 0;
+    color: var(--muted);
+    border: 0;
+    background: none;
+    margin: 0;
+}
+
+#course-list { grid-area: 2 / 1; }
+#course-list > [role="search"] {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .75rem;
+}
+
+#course-list [role="search"] label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+#course-list [role="search"]::before {
+    content: "";
+    position: absolute;
+    left: 1rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    background: var(--muted);
+    mask: var(--search) center / contain no-repeat;
+    pointer-events: none;
+}
+
+#course-search { padding-inline-start: 2.9rem; border-radius: 2rem; }
+#course-search-btn { padding-inline: .9rem; }
+.empty-state {
+    padding: var(--pad);
+    border: 1px dashed var(--rule);
+    border-radius: 1.25rem;
+    text-align: center;
+}
+
+/* 課程與作業卡片 */
+.card {
+    --icon: var(--code);
+    position: relative;
+    padding: 1.55rem;
+    padding-left: 5.9rem;
+    background: var(--mist);
+    border-radius: 1.35rem;
+    transition: transform .35s var(--ease), box-shadow .35s var(--ease);
+}
+
+.card::before {
+    content: "";
+    position: absolute;
+    inset: 1.4rem auto auto 1.3rem;
+    width: 3.45rem;
+    aspect-ratio: 1;
+    background: var(--pine);
+    mask: var(--icon) center / 60% no-repeat;
+    transition: transform .4s var(--ease);
+}
+
+.card::after {
+    content: "";
+    position: absolute;
+    inset: 1.4rem auto auto 1.3rem;
+    width: 3.45rem;
+    aspect-ratio: 1;
+    border-radius: 1.1rem;
+    background: rgb(38 106 81 / 10%);
+}
+
+.card + .card { margin-top: 1rem; }
+.card p { margin-top: .38rem; color: #405e51; }
+.card > a { display: inline-flex; margin-top: 1.125rem; }
+.card:focus-within { box-shadow: var(--shadow); }
+
+@media (hover: hover) {
+    .card:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
+    .card:hover::before { transform: rotate(-8deg) scale(1.1); }
+}
+
+/* 課程詳細頁 */
+.sidebar ~ main[data-course-id] {
+    grid-template-columns: minmax(20rem, 1fr) minmax(0, 1.38fr);
+}
+
+#course-description { margin-bottom: 1.25rem; }
+dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: .7rem 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--line);
+}
+
+dt { color: var(--muted); }
+dd { font-weight: 700; }
+#course-code {
+    display: inline-block;
+    margin-bottom: 1rem;
+    padding: .15rem .8rem;
+    border-radius: .75rem;
+    background: var(--mist);
+    color: var(--pine);
+    font: 700 1.125rem/1.8 Consolas, monospace;
+    letter-spacing: .1em;
+}
+
+[aria-labelledby="course-management-title"] { grid-area: 3 / 1; }
+[aria-labelledby="members-title"] { grid-area: 2 / 2; }
+#assignment-list { grid-column: 2; }
+#assignment-integration-note { margin-bottom: 1rem; }
+#publish-assignment-link { margin-bottom: 1rem; }
+#student-assignment-list { margin-top: .9rem; }
+.assignment-card { --icon: var(--task); background: #f6f4e7; }
+time { font-variant-numeric: lining-nums tabular-nums; }
+
+[data-field="submission-status"], [data-field="grade"] {
+    display: inline-block;
+    padding: .05rem .75rem;
+    background: #d3e9d8;
+    color: var(--deep);
+    border-radius: 2rem;
+    font-size: .9rem;
+    font-weight: 700;
+}
+
+[data-field="grade"] { background: #f9e4b8; color: #734615; }
+#delete-course-confirmation { border-color: #ecd4c7; }
+#delete-course-confirmation h3, #delete-course-warning { color: var(--rust); }
+#delete-course-warning { font-size: .94rem; margin-bottom: .9rem; }
+
+.data-table {
+    width: 100%;
+    border-spacing: 0;
+    text-align: start;
+    font-variant-numeric: lining-nums;
+}
+
+.data-table caption {
+    margin: .5rem 0 1rem;
+    color: var(--muted);
+    text-align: start;
+    font-size: .9rem;
+}
+
+.data-table :is(th, td) {
+    padding: .85rem 1rem;
+    text-align: start;
+    border-bottom: 1px solid var(--line);
+}
+
+.data-table thead { background: var(--mist); color: var(--pine); }
+.data-table thead th:first-child { border-radius: 1rem 0 0 0; }
+.data-table thead th:last-child { border-radius: 0 1rem 0 0; }
+.data-table tbody tr { transition: background-color .22s; }
+.data-table tbody tr:hover { background: var(--sand); }
+
+/* 平板與窄視窗 */
+@media (max-width: 72rem) {
+    body:has(.sidebar) {
+        --gutter: 3vw;
+        column-gap: .65rem;
+    }
+    .sidebar { margin: 0; }
+    .nav-link { padding-inline: .8rem; }
+    .sidebar ~ main { gap: 1rem; }
+}
+
+@media (max-width: 64rem) {
+    body:has(.sidebar) {
+        grid-template-columns: auto 1fr auto auto;
+        grid-template-rows: auto auto 1fr auto;
+    }
+    .sidebar { grid-area: 2 / 1 / 3 / -1; }
+    .sidebar ul { gap: .75rem; }
+    .sidebar li { flex: 1; }
+    .nav-link { background: #e9ede3; }
+    .header:has(.brand) > p { grid-area: 1 / 2; text-align: end; }
+    #account-btn { grid-area: 1 / 3; }
+    #logout-btn { grid-area: 1 / 4; }
+    .sidebar ~ main { padding-top: 1rem; }
+}
+
+@media (max-width: 56rem) {
+    body:has(#login-form) {
+        --scene: clamp(16.5rem, 68vw, 24rem);
+        display: block;
+        padding: 0 1rem;
+        background: var(--paper);
+    }
+
+    body:has(#login-form)::before {
+        height: calc(var(--scene) * 1.25);
+        background:
+            linear-gradient(transparent 78%, var(--paper)),
+            url("../images/campus.webp") 7% 55% / cover no-repeat;
+    }
+
+    .header:has(.logo-placeholder) {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: .65rem;
+        margin: 0 auto;
+        padding: 2.2rem 0 0;
+        height: var(--scene);
+        align-content: flex-start;
+    }
+
+    .header:has(.logo-placeholder)::before { width: 3.5rem; margin: 0; }
+    .header h1 { font-size: clamp(2.4rem, 8vw, 3.2rem); }
+    .header h1 + p {
+        flex-basis: 100%;
+        max-width: none;
+        margin: 0;
+        font-size: 1rem;
+    }
+
+    .main-content:has(#login-form) {
+        width: min(100%, 31rem);
+        margin: 0 auto;
+        padding: 2rem clamp(1.2rem, 6vw, 2.5rem) 1.65rem;
+    }
+
+    body:has(#login-form) .footer {
+        padding-block: 1.5rem;
+        text-shadow: none;
+        color: var(--muted);
+        font-weight: 500;
+    }
+
+    .sidebar ~ main, .sidebar ~ main[data-course-id] {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .sidebar ~ main > .section { grid-area: auto; }
+    .sidebar ~ main > #course-list { grid-row: 2; }
+    .sidebar ~ main > #assignment-list { grid-column: 1; }
+    .sidebar ~ main > #course-info { grid-row: 2; }
+}
+
+@media (max-width: 46rem) {
+    body:has(.sidebar) {
+        --gutter: 1rem;
+        grid-template-columns: 1fr auto;
+        grid-template-rows: auto auto auto 1fr auto;
+        column-gap: .3rem;
+    }
+
+    .brand { padding-block: 1rem .4rem; font-size: 1.65rem; }
+    .brand::before { width: 2.4rem; }
+    #logout-btn { grid-area: 1 / 2; margin-top: .6rem; justify-self: end; }
+    .header:has(.brand) > p { grid-area: 2 / 1; text-align: start; }
+    #account-btn { grid-area: 2 / 2; padding: .3rem 0; border: 0; background: none; }
+    .sidebar { grid-area: 3 / 1 / 4 / -1; margin-top: .5rem; }
+    .sidebar ul { gap: .5rem; }
+    .nav-link { font-size: .94rem; }
+    .page-header, .page-header:has(#welcome-message) {
+        padding: var(--pad);
+        padding-top: 9.5rem;
+        row-gap: .25rem;
+    }
+    .page-header::before {
+        inset: 0 0 auto;
+        height: 9rem;
+        background-position: center 70%;
+        mask-image: linear-gradient(black 68%, transparent);
+    }
+
+    .page-header > * { max-width: 100%; }
+    #welcome-message { margin: 0; font-size: 1rem; }
+    .page-header #preview-note { margin-top: .5rem; }
+    .card { padding: 1.2rem; }
+    .card::before, .card::after { inset: 1rem auto auto 1rem; width: 2.7rem; }
+    .card h4 { padding-left: 3.4rem; min-height: 2.5rem; display: flex; align-items: center; }
+}
+
+@media (max-width: 32rem) {
+    .header:has(.logo-placeholder) { padding-top: 1.7rem; }
+    .header h1 + p { font-size: clamp(.9rem, 3.8vw, 1rem); letter-spacing: .025em; }
+    .header:has(.logo-placeholder)::before { width: 3.1rem; }
+    #login-title, #register-title { font-size: 1.72rem; margin-bottom: 1.25rem; }
+    .form-group { margin-bottom: 1rem; }
+    .form-group > p, #preview-note, #assignment-integration-note { font-size: .85rem; }
+    .sidebar ~ main :is(form, .section) > button { width: 100%; margin-inline: 0; }
+    .sidebar ~ main .section > h2 + button:disabled { justify-content: flex-start; }
+    .data-table :is(th, td) { padding: .75rem .4rem; font-size: .9rem; letter-spacing: 0; }
+    .data-table th:first-child { width: 35%; }
+    .card > .btn { width: 100%; padding-inline: .85rem; font-size: .9rem; }
+    #course-list > [role="search"] { gap: .4rem; }
+    #course-search-btn { padding-inline: .5rem; font-size: .8rem; }
+    #course-search { padding-inline-end: .45rem; }
+}
+
+@media (max-width: 25rem) {
+    body:has(.sidebar) { --gutter: .7rem; }
+    .nav-link { padding-inline: .45rem; }
+    .header:has(.brand) > p, #account-btn { font-size: .8rem; }
+    #course-list > [role="search"] { grid-template-columns: 1fr; }
+    #course-list [role="search"]::before { top: .94rem; }
+    .header:has(.logo-placeholder)::before { width: 2.7rem; }
+    .main-content:has(#login-form) { padding-inline: 1.1rem; }
+    .footer { font-size: .8rem; }
+}
+
+@media (max-width: 23.5rem) {
+    .header h1 + p { max-width: 15.5em; }
+    .card > .btn { padding-inline: .55rem; gap: .25rem; letter-spacing: 0; }
+}
+
+@media (max-width: 46rem) and (max-height: 46rem) {
+    body:has(#login-form) { --scene: 14.5rem; }
+    .header:has(.logo-placeholder) { padding-top: 1rem; gap: .35rem; }
+    .main-content:has(#login-form) { padding-block: 1.4rem; }
+    #login-title, #register-title { margin-bottom: .85rem; }
+    :is(#login-section, #register-section) > p { margin-top: 1rem; }
+}
+
+/* 短螢幕先顯示模擬登入提醒，避免被擠到畫面下方。 */
+@media (max-width: 56rem) and (max-height: 52rem), (max-height: 42rem) {
+    .main-content:has(#login-form) > #preview-note {
+        order: -1;
+        margin: 0 0 1rem;
+        padding: .65rem .8rem;
+        border: 0;
+        border-radius: .9rem;
+        background: var(--sand);
+    }
+}
+
+@media (max-width: 56rem) and (max-height: 30rem) {
+    body:has(#login-form) { --scene: 8.5rem; }
+    body:has(#login-form)::before {
+        height: 17rem;
+        background-position: center top;
+    }
+    .header:has(.logo-placeholder) { padding-top: 1rem; }
+    .header h1 { font-size: 2.35rem; }
+}
+
+/* 動畫以位移、旋轉及透明度為主，保留鍵盤焦點的即時回饋。 */
+@keyframes rise {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes unfold {
+    from { opacity: 0; transform: scale(.88) rotate(-5deg); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes arrive {
+    from { opacity: .55; }
+    to { opacity: 1; }
+}
+
+@keyframes feedback {
+    from { opacity: .3; transform: translateY(-4px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes spin { to { transform: rotate(1turn); } }
+
+@media (prefers-reduced-motion: no-preference) {
+    .sidebar, .brand, .footer { animation: rise .5s var(--ease) backwards; }
+    .footer { animation-delay: .2s; }
+    :where(#register-form, #login-form) .form-group {
+        animation: rise .38s var(--ease) backwards;
+    }
+    .form-group:nth-child(2) { animation-delay: 45ms; }
+    .form-group:nth-child(n+3) { animation-delay: 90ms; }
+
+    /* 捲入視窗時才顯示細節，低版本瀏覽器直接顯示內容。 */
+    @supports (animation-timeline: view()) and (animation-range: entry 10%) {
+        .card, .data-table, #delete-course-confirmation {
+            animation: reveal linear both;
+            animation-timeline: view();
+            animation-range: entry 0% entry 38%;
+        }
+
+        @keyframes reveal {
+            from { opacity: .55; translate: 0 12px; }
+            to { opacity: 1; translate: 0 0; }
+        }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after {
+        transition: none !important;
+        animation: none !important;
+    }
+}
+
+@media (forced-colors: active) {
+    #toggle-password-btn { color: ButtonText; border: 1px solid; }
+    #toggle-password-btn::before { forced-color-adjust: none; }
+    .form-control:focus { outline: 2px solid Highlight; }
+}

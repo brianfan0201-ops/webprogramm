@@ -1,0 +1,62 @@
+[
+    {
+        "id": "course001",
+        "number": "CS210",
+        "name": "網頁程式設計",
+        "description": "從 HTML、CSS 與 JavaScript 入門，分組完成一個可互動的網站。",
+        "code": "WEB101",
+        "teacherId": "user001",
+        "teacherName": "王老師",
+        "students": [
+            { "id": "user002", "name": "陳同學", "email": "student@example.com" },
+            { "id": "user003", "name": "林柏宇", "email": "boyu@example.com" }
+        ]
+    },
+    {
+        "id": "course002",
+        "number": "CS201",
+        "name": "資料結構",
+        "description": "使用 C++ 實作堆疊、佇列、二元樹與圖，分析不同資料結構的操作成本。",
+        "code": "DSA201",
+        "teacherId": "user001",
+        "teacherName": "王老師",
+        "students": [
+            { "id": "user002", "name": "陳同學", "email": "student@example.com" }
+        ]
+    },
+    {
+        "id": "course003",
+        "number": "CS302",
+        "name": "演算法",
+        "description": "練習分治法、貪婪演算法與動態規劃，分析時間及空間複雜度。",
+        "code": "ALG302",
+        "teacherId": "user001",
+        "teacherName": "王老師",
+        "students": [
+            { "id": "user002", "name": "陳同學", "email": "student@example.com" },
+            { "id": "user004", "name": "張雅婷", "email": "yating@example.com" }
+        ]
+    },
+    {
+        "id": "course004",
+        "number": "CS310",
+        "name": "作業系統",
+        "description": "透過 Linux 實作探索行程排程、執行緒同步、虛擬記憶體及檔案系統。",
+        "code": "SYS310",
+        "teacherId": "user001",
+        "teacherName": "王老師",
+        "students": [
+            { "id": "user003", "name": "林柏宇", "email": "boyu@example.com" }
+        ]
+    },
+    {
+        "id": "course005",
+        "number": "CS320",
+        "name": "資料庫系統",
+        "description": "設計關聯式資料表，使用 SQL 查詢資料，了解索引、正規化與交易管理。",
+        "code": "SQL320",
+        "teacherId": "user001",
+        "teacherName": "王老師",
+        "students": []
+    }
+]
