@@ -62,6 +62,20 @@ async function ensureIndexes(db) {
     await db.collection("users").createIndex({ email: 1 }, { unique: true });
     await db.collection("users").createIndex({ id: 1 }, { unique: true });
     await db.collection("sessions").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+    await db.collection("enrollmentResults").createIndexes([
+        { key: { roundId: 1, courseId: 1, studentId: 1 }, unique: true },
+        { key: { studentId: 1, closedAt: -1 } }
+    ]);
+    for (const kind of ["create", "select"]) {
+        await db.collection("periods").updateOne({ _id: kind }, { $setOnInsert: { roundId: null } }, { upsert: true });
+    }
+    await db.collection("courses").createIndexes([
+        { key: { id: 1 }, unique: true },
+        { key: { number: 1 }, unique: true },
+        { key: { code: 1 }, unique: true },
+        { key: { teacherId: 1 } },
+        { key: { studentIds: 1 } }
+    ]);
 }
 
 // 驅動程式的完整錯誤可能含有連線資訊，終端機只顯示排查提示。
@@ -73,7 +87,7 @@ function reportError(error) {
     } else if ([13, 18, 8000].includes(error.code)) {
         console.error("請確認 Atlas Database User 的帳密和目標資料庫的 readWrite 權限。");
     } else if (error.code === 11000) {
-        console.error("帳號的 id 或 email 已存在，請檢查 users 集合。");
+        console.error("資料重複，請檢查帳號的 ID、Email 或課程的 ID、課號與加入代碼。");
     } else if (error.code === "EADDRINUSE") {
         console.error("連接埠已被使用，請修改 .env 的 PORT。");
     } else {

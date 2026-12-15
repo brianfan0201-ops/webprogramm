@@ -698,6 +698,43 @@ body:has(#course-list:target) .nav-link[aria-current] {
 
 #course-search { padding-inline-start: 2.9rem; border-radius: 2rem; }
 #course-search-btn { padding-inline: .9rem; }
+
+/* 學生選課與分發結果 */
+.period-info {
+    border-radius: 1rem;
+    padding: .85rem 1rem;
+    margin-bottom: .85rem;
+    background: var(--sand);
+    color: #72470f;
+    font-weight: 700;
+    font-size: .92rem;
+}
+.period-info[data-open="true"] { background: var(--mist); color: var(--pine); }
+#selection { scroll-margin-top: 1rem; }
+#selection details { margin: .85rem 0; }
+#selection summary { cursor: pointer; color: var(--pine); }
+.selection-heading, .selection-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .75rem;
+}
+.selection-heading { margin: 1.25rem 0 .5rem; }
+.selection-heading h3 { margin: 0; }
+.selection-row { padding: 1rem 0; border-top: 1px solid var(--line); }
+.selection-row > div { flex: 1 1 10rem; }
+.selection-row p { color: var(--muted); font-size: .88rem; }
+.selection-heading .btn, .selection-row .btn { min-height: 2.5rem; padding: .45rem .85rem; font-size: .9rem; }
+.result-label { background: var(--sand); color: #784704; font-weight: 700; border-radius: 2rem; padding: .2rem .8rem; }
+.result-label[data-result="won"] { background: var(--mist); color: var(--pine); }
+.result-label[data-result="lost"] { background: var(--blush); color: var(--rust); }
+#selection-message { color: var(--pine); font-weight: 700; }
+#selection-results { max-height: 20rem; overflow: auto; }
+#catalog-list { max-height: 36rem; overflow: auto; }
+.nav-link[href="#selection"], .nav-link[href="index.html#selection"] { --icon: var(--books); }
+body:has(#selection:target) .nav-link[href="#selection"] { color: var(--sheet); background: var(--pine); }
+body:has(#selection:target) .nav-link[aria-current] { color: var(--muted); background: transparent; }
 .empty-state {
     padding: var(--pad);
     border: 1px dashed var(--rule);

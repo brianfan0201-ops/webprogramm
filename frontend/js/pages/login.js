@@ -5,13 +5,18 @@ const loginEmail = document.getElementById("login-email");
 const loginPassword = document.getElementById("login-password");
 const loginButton = document.getElementById("login-btn");
 const loginError = document.getElementById("login-error");
+const loginStatus = document.getElementById("login-status");
 const registerForm = document.getElementById("register-form");
+const registerRole = document.getElementById("register-role");
+const registerButton = document.getElementById("register-btn");
+const registerError = document.getElementById("register-error");
+const inviteCode = document.getElementById("teacher-invite-code");
 const togglePasswordButton = document.getElementById("toggle-password-btn");
 let loginPending = false;
 
 async function redirectLoggedInUser() {
     const result = await authRequest("me");
-    if (loginPending) return;
+    if (loginPending || registerButton.disabled) return;
     if (result.success && result.user) {
         window.location.replace("index.html");
     } else if (!result.success) {
@@ -23,9 +28,11 @@ function showAuthSection(showRegister) {
     document.getElementById("login-section").hidden = showRegister;
     document.getElementById("register-section").hidden = !showRegister;
     loginError.textContent = "";
-    document.getElementById("register-error").textContent = "";
+    loginStatus.textContent = "";
+    registerError.textContent = "";
     // 切換介面時恢復密碼遮蔽。
     loginPassword.type = "password";
+    loginPassword.value = "";
     togglePasswordButton.textContent = "顯示密碼";
     togglePasswordButton.setAttribute("aria-pressed", "false");
 }
@@ -45,6 +52,7 @@ async function handleLoginSubmit(event) {
     loginButton.disabled = true;
     loginButton.textContent = "登入中…";
     loginError.textContent = "";
+    loginStatus.textContent = "";
     try {
         const result = await login(loginEmail.value, loginPassword.value);
         if (result.success) {
@@ -66,20 +74,63 @@ loginForm.addEventListener("submit", handleLoginSubmit);
 
 document.getElementById("show-register-link").addEventListener("click", function (event) {
     event.preventDefault();
+    if (loginPending) return;
     showAuthSection(true);
     document.getElementById("register-name").focus();
 });
 
 document.getElementById("show-login-link").addEventListener("click", function (event) {
     event.preventDefault();
+    if (registerButton.disabled) return;
+    registerForm.reset();
+    updateInviteField();
     showAuthSection(false);
     loginEmail.focus();
 });
 
-// 註冊未開放，不執行驗證、寫入 JSON 或建立登入狀態。
-registerForm.addEventListener("submit", function (event) {
+function updateInviteField() {
+    const teacher = registerRole.value === "teacher";
+    document.getElementById("teacher-invite-group").hidden = !teacher;
+    inviteCode.disabled = !teacher;
+    inviteCode.required = teacher;
+    if (!teacher) inviteCode.value = "";
+}
+
+registerRole.addEventListener("change", updateInviteField);
+window.addEventListener("pageshow", updateInviteField);
+
+registerForm.addEventListener("submit", async function (event) {
     event.preventDefault();
-    document.getElementById("register-error").textContent = "註冊功能尚未開放";
+    if (registerButton.disabled) return;
+    registerError.textContent = "";
+    const fields = registerForm.elements;
+    fields.name.value = fields.name.value.trim();
+    fields.email.value = fields.email.value.trim();
+    if (!registerForm.reportValidity()) return;
+    if (fields.password.value !== fields.confirmPassword.value) {
+        registerError.textContent = "兩次輸入的密碼不一致。";
+        fields.confirmPassword.focus();
+        return;
+    }
+
+    registerButton.disabled = true;
+    registerButton.textContent = "註冊中…";
+    try {
+        const result = await register(Object.fromEntries(new FormData(registerForm)));
+        if (!result.success) {
+            registerError.textContent = result.message;
+            return;
+        }
+        registerForm.reset();
+        updateInviteField();
+        showAuthSection(false);
+        loginEmail.value = result.user.email;
+        loginStatus.textContent = "註冊成功！請輸入密碼登入。";
+        loginPassword.focus();
+    } finally {
+        registerButton.disabled = false;
+        registerButton.textContent = "註冊";
+    }
 });
 
 togglePasswordButton.addEventListener("click", function () {

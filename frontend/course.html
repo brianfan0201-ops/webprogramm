@@ -24,6 +24,7 @@
             <ul>
                 <li><a class="nav-link" href="index.html">個人首頁</a></li>
                 <li><a class="nav-link" href="index.html#course-list">我的課程</a></li>
+                <li data-role="student" hidden><a class="nav-link" href="index.html#selection">選課與結果</a></li>
             </ul>
         </nav>
     </aside>
@@ -32,7 +33,7 @@
         <header class="page-header">
             <a href="index.html">返回個人首頁</a>
             <h1 id="course-title">課程詳細資訊</h1>
-            <p id="preview-note">課程變更只會保存在這個瀏覽器。</p>
+            <p id="preview-note">重新整理頁面即可查看最新的課程資訊。</p>
             <p id="course-error" class="form-error" role="alert"></p>
             <p id="course-status" role="status"></p>
         </header>
@@ -47,6 +48,10 @@
                 <dd id="course-teacher"></dd>
                 <dt>修課人數</dt>
                 <dd><span data-field="member-count">0</span> 人</dd>
+                <dt>修課上限</dt>
+                <dd id="course-capacity"></dd>
+                <dt>本輪登記</dt>
+                <dd id="course-pending"></dd>
             </dl>
         </section>
 
@@ -68,6 +73,11 @@
                     <div class="form-group">
                         <label for="edit-course-description" class="form-label">課程描述（必填）</label>
                         <textarea id="edit-course-description" class="form-control" name="description" rows="4" minlength="1" maxlength="1000" required></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="edit-capacity" class="form-label">修課人數上限</label>
+                        <input id="edit-capacity" class="form-control" name="capacity" type="number" min="1" max="10000" required>
+                        <p>僅可在開課期間且尚無人登記時調整，上限不得低於已修課人數。</p>
                     </div>
                     <p id="edit-course-error" class="form-error" role="alert"></p>
                     <button id="save-course-btn" class="btn btn-primary" type="submit">儲存</button>

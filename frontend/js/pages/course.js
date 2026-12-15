@@ -10,6 +10,12 @@ const deleteButton = document.getElementById("delete-course-btn");
 const editPanel = document.getElementById("edit-course-panel");
 const deletePanel = document.getElementById("delete-course-confirmation");
 const copyStatus = document.getElementById("copy-code-status");
+const confirmDeleteButton = document.getElementById("confirm-delete-course-btn");
+const saveButton = document.getElementById("save-course-btn");
+let detailVersion = 0;
+let creationOpen = false;
+let currentCapacity;
+const capacityInput = document.getElementById("edit-capacity");
 
 function renderMembers(students) {
     const list = document.getElementById("member-list");
@@ -39,8 +45,13 @@ function renderCourse(course, user) {
     document.getElementById("course-number").textContent = course.number;
     document.getElementById("course-teacher").textContent = course.teacherName;
     document.getElementById("course-description").textContent = course.description;
+    document.getElementById("course-capacity").textContent = course.capacity + " 人";
+    document.getElementById("course-pending").textContent = course.pendingCount + " 人";
+    currentCapacity = course.capacity;
+    capacityInput.min = Math.max(1, course.memberCount);
+    capacityInput.disabled = !creationOpen || course.pendingCount > 0;
     for (const count of document.querySelectorAll('[data-field="member-count"]')) {
-        count.textContent = course.students.length;
+        count.textContent = course.memberCount;
     }
 
     applyRoleVisibility(user.role);
@@ -48,7 +59,6 @@ function renderCourse(course, user) {
         document.getElementById("course-code").textContent = course.code;
         document.getElementById("delete-course-warning").textContent =
             "確定要刪除「" + course.name + "」嗎？課程與修課名單會一併移除，無法復原。";
-        renderMembers(course.students);
         document.getElementById("publish-assignment-link").href =
             "assignment.html?courseId=" + encodeURIComponent(course.id);
     }
@@ -93,6 +103,7 @@ editButton.addEventListener("click", function () {
     setCoursePanel(editPanel);
     editForm.elements.name.value = courseTitle.textContent;
     editForm.elements.description.value = document.getElementById("course-description").textContent;
+    capacityInput.value = currentCapacity;
     editForm.elements.name.focus();
 });
 
@@ -110,24 +121,40 @@ deletePanel.querySelector("[data-action]").addEventListener("click", function ()
     deleteButton.focus();
 });
 
-editForm.addEventListener("submit", function (event) {
+function setSaving(pending) {
+    editButton.disabled = deleteButton.disabled = saveButton.disabled = confirmDeleteButton.disabled = pending;
+    editPanel.querySelector("[data-action]").disabled = pending;
+    deletePanel.querySelector("[data-action]").disabled = pending;
+}
+
+editForm.addEventListener("submit", async function (event) {
     event.preventDefault();
+    if (saveButton.disabled) return;
+    setSaving(true);
     try {
-        const course = updateCourse(courseId, editForm.elements.name.value, editForm.elements.description.value);
+        const capacity = capacityInput.disabled || capacityInput.valueAsNumber === currentCapacity
+            ? undefined : capacityInput.valueAsNumber;
+        const course = await updateCourse(courseId, editForm.elements.name.value, editForm.elements.description.value, capacity);
         setCoursePanel(null);
         renderCourse(course, getCurrentUser());
+        await refreshMembers(++detailVersion);
         courseStatus.textContent = "課程資訊已更新。";
-        editButton.focus();
     } catch (error) {
         document.getElementById("edit-course-error").textContent = error.message;
+    } finally {
+        setSaving(false);
+        if (editPanel.hidden) editButton.focus();
     }
 });
 
-document.getElementById("confirm-delete-course-btn").addEventListener("click", function () {
+confirmDeleteButton.addEventListener("click", async function () {
+    if (confirmDeleteButton.disabled) return;
+    setSaving(true);
     try {
-        deleteCourse(courseId);
+        await deleteCourse(courseId);
         window.location.replace("index.html#course-list");
     } catch (error) {
+        setSaving(false);
         document.getElementById("delete-course-error").textContent = error.message;
     }
 });
@@ -142,6 +169,38 @@ document.getElementById("copy-code-btn").addEventListener("click", async functio
     }
 });
 
+async function refreshMembers(version) {
+    const memberError = document.getElementById("member-list-error");
+    try {
+        const members = await getCourseMembers(courseId);
+        if (version !== detailVersion) return;
+        memberError.textContent = "";
+        renderMembers(members);
+        for (const count of document.querySelectorAll('[data-field="member-count"]')) {
+            count.textContent = members.length;
+        }
+    } catch (error) {
+        if (version !== detailVersion) return;
+        renderMembers([]);
+        document.getElementById("members-empty").hidden = true;
+        memberError.textContent = error.message;
+    }
+}
+
+async function refreshCourse(user) {
+    const version = ++detailVersion;
+    try {
+        if (!courseId) throw new Error("缺少課程 ID，請從我的課程重新進入。");
+        const { course, periods } = await getCourse(courseId);
+        if (version !== detailVersion) return;
+        creationOpen = periods.create.open;
+        renderCourse(course, user);
+        if (user.role === "teacher") await refreshMembers(version);
+    } catch (error) {
+        if (version === detailVersion) showCourseError(error.message);
+    }
+}
+
 async function initializeCourse() {
     const user = await loadProtectedUser();
     if (!user) return;
@@ -149,26 +208,17 @@ async function initializeCourse() {
     displayCurrentUser(user);
     document.getElementById("logout-btn").disabled = false;
     setCoursePanel(null);
-    try {
-        await initializeCourses();
-        const course = findMyCourse(readCourses(), courseId, user);
-        renderCourse(course, user);
-    } catch (error) {
-        showCourseError(error.message);
-    }
+    setSaving(false);
+    await refreshCourse(user);
     document.body.hidden = false;
 }
 
 document.getElementById("logout-btn").addEventListener("click", logout);
 window.addEventListener("pageshow", initializeCourse);
 window.addEventListener("pagehide", hideProtectedPage);
-window.addEventListener("storage", function (event) {
-    if (event.key !== COURSE_STORAGE_KEY || !getCurrentUser()) return;
-    const user = requireLogin();
-    if (!user) return;
-    try {
-        renderCourse(findMyCourse(readCourses(), courseId, user), user);
-    } catch (error) {
-        showCourseError(error.message);
+document.addEventListener("visibilitychange", function () {
+    const user = getCurrentUser();
+    if (user && !document.hidden && !document.body.hidden && editPanel.hidden && deletePanel.hidden && !saveButton.disabled) {
+        refreshCourse(user);
     }
 });

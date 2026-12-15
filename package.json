@@ -9,6 +9,8 @@
     "start": "node --env-file-if-exists=.env backend/server.js",
     "db:check": "node --env-file-if-exists=.env backend/check-db.js",
     "db:seed": "node --env-file-if-exists=.env backend/seed.js",
+    "db:seed:courses": "node --env-file-if-exists=.env backend/seed.js --courses-only",
+    "period": "node --env-file-if-exists=.env backend/period-cli.js",
     "test": "node --test"
   },
   "dependencies": {

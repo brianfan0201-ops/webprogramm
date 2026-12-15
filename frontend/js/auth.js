@@ -22,10 +22,14 @@ async function authRequest(action, data) {
         const result = await response.json();
         if (response.status === 401 && action === "me") return { success: true, user: null };
         if (response.ok && result.success) return result;
-        return { success: false, message: result.message || "登入服務暫時無法使用。" };
+        return { success: false, message: result.message || "帳號服務暫時無法使用。" };
     } catch {
-        return { success: false, message: "無法連線到登入服務，請用 npm start 啟動 MiniClass 並開啟終端機顯示的網址。" };
+        return { success: false, message: "無法連線到帳號服務，請確認 MiniClass 伺服器已啟動，並開啟終端機顯示的網址。" };
     }
+}
+
+function register(data) {
+    return authRequest("register", data);
 }
 
 async function login(email, password) {

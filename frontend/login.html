@@ -16,9 +16,10 @@
     </header>
 
     <main id="main-content" class="main-content">
-        <p id="preview-note">請使用 MiniClass 測試帳號登入。註冊功能尚未開放。</p>
+        <p id="preview-note">學生可直接註冊。教師請先向管理員索取邀請碼。</p>
         <section id="login-section" class="section" aria-labelledby="login-title">
             <h2 id="login-title">登入</h2>
+            <p id="login-status" role="status"></p>
             <!-- 保留 method="dialog"，確保 JavaScript 未載入時也不會提交帳密。
                  login.js 接管 submit，交由伺服器驗證帳密。 -->
             <form id="login-form" method="dialog" aria-describedby="preview-note login-error">
@@ -29,7 +30,7 @@
                 <div class="form-group">
                     <label for="login-password" class="form-label">密碼（必填）</label>
                     <input id="login-password" class="form-control" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" aria-describedby="login-password-help" required>
-                    <p id="login-password-help">測試帳號密碼長度為 6 至 128 個字元。</p>
+                    <p id="login-password-help">請輸入 MiniClass 帳號的密碼。</p>
                     <button id="toggle-password-btn" class="btn btn-secondary" type="button" aria-controls="login-password" aria-pressed="false" disabled>顯示密碼</button>
                 </div>
                 <p id="login-error" class="form-error" role="alert"></p>
@@ -40,9 +41,7 @@
 
         <section id="register-section" class="section" hidden aria-labelledby="register-title">
             <h2 id="register-title">註冊</h2>
-            <!-- 註冊尚未開放，novalidate 讓每次提交皆能顯示尚未開放提示。
-                 預計串接 POST /api/auth/register；密碼一致性與教師授權交由後續實作。 -->
-            <form id="register-form" method="dialog" novalidate aria-describedby="preview-note register-error">
+            <form id="register-form" method="dialog" aria-describedby="preview-note register-error">
                 <div class="form-group">
                     <label for="register-name" class="form-label">使用者姓名（必填）</label>
                     <input id="register-name" class="form-control" name="name" type="text" autocomplete="name" minlength="1" maxlength="50" required>
@@ -59,19 +58,22 @@
                 <div class="form-group">
                     <label for="confirm-password" class="form-label">確認密碼（必填）</label>
                     <input id="confirm-password" class="form-control" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" aria-describedby="confirm-password-help" required>
-                    <p id="confirm-password-help">請再次輸入密碼；密碼一致性檢查尚未開放。</p>
+                    <p id="confirm-password-help">請再次輸入相同的密碼。</p>
                 </div>
                 <div class="form-group">
                     <label for="register-role" class="form-label">身分（必填）</label>
-                    <select id="register-role" class="form-control" name="role" aria-describedby="register-role-help" required>
+                    <select id="register-role" class="form-control" name="role" required>
                         <option value="">請選擇身分</option>
                         <option value="student">學生</option>
                         <option value="teacher">教師</option>
                     </select>
-                    <p id="register-role-help">身分選擇僅供展示，正式教師權限須經授權。</p>
+                </div>
+                <div id="teacher-invite-group" class="form-group" hidden>
+                    <label for="teacher-invite-code" class="form-label">教師邀請碼（必填）</label>
+                    <input id="teacher-invite-code" class="form-control" name="inviteCode" type="password" autocomplete="off" disabled>
                 </div>
                 <p id="register-error" class="form-error" role="alert"></p>
-                <button id="register-btn" class="btn btn-primary" type="submit">註冊（尚未開放）</button>
+                <button id="register-btn" class="btn btn-primary" type="submit">註冊</button>
             </form>
             <p>已有帳號？<a id="show-login-link" href="#login-section">返回登入</a></p>
         </section>
