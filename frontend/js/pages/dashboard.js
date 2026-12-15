@@ -102,7 +102,7 @@ bindCourseForm(joinForm, function () {
 });
 
 async function initializeDashboard() {
-    const user = requireLogin();
+    const user = await loadProtectedUser();
     if (!user) return;
 
     displayCurrentUser(user);
@@ -127,7 +127,7 @@ searchInput.addEventListener("input", renderCourseList);
 document.getElementById("course-search-btn").addEventListener("click", renderCourseList);
 document.getElementById("logout-btn").addEventListener("click", logout);
 window.addEventListener("storage", function (event) {
-    if (event.key === COURSE_STORAGE_KEY) renderCourseList();
+    if (event.key === COURSE_STORAGE_KEY && getCurrentUser()) renderCourseList();
 });
 window.addEventListener("pageshow", initializeDashboard);
 window.addEventListener("pagehide", hideProtectedPage);

@@ -9,9 +9,13 @@ const registerForm = document.getElementById("register-form");
 const togglePasswordButton = document.getElementById("toggle-password-btn");
 let loginPending = false;
 
-function redirectLoggedInUser() {
-    if (isLoggedIn()) {
+async function redirectLoggedInUser() {
+    const result = await authRequest("me");
+    if (loginPending) return;
+    if (result.success && result.user) {
         window.location.replace("index.html");
+    } else if (!result.success) {
+        loginError.textContent = result.message;
     }
 }
 
@@ -92,5 +96,4 @@ togglePasswordButton.addEventListener("click", function () {
 
 togglePasswordButton.disabled = false;
 showAuthSection(false);
-redirectLoggedInUser();
 window.addEventListener("pageshow", redirectLoggedInUser);

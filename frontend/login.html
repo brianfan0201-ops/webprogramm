@@ -16,11 +16,11 @@
     </header>
 
     <main id="main-content" class="main-content">
-        <p id="preview-note">此為前端模擬登入，僅供開發展示；註冊功能尚未開放。請勿輸入真實帳密。</p>
+        <p id="preview-note">請使用 MiniClass 測試帳號登入。註冊功能尚未開放。</p>
         <section id="login-section" class="section" aria-labelledby="login-title">
             <h2 id="login-title">登入</h2>
             <!-- 保留 method="dialog"，確保 JavaScript 未載入時也不會提交帳密。
-                 目前由 login.js 接管 submit，帳號比對集中於 auth.js。 -->
+                 login.js 接管 submit，交由伺服器驗證帳密。 -->
             <form id="login-form" method="dialog" aria-describedby="preview-note login-error">
                 <div class="form-group">
                     <label for="login-email" class="form-label">Email（必填）</label>

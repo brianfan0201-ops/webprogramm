@@ -143,7 +143,7 @@ document.getElementById("copy-code-btn").addEventListener("click", async functio
 });
 
 async function initializeCourse() {
-    const user = requireLogin();
+    const user = await loadProtectedUser();
     if (!user) return;
 
     displayCurrentUser(user);
@@ -163,7 +163,7 @@ document.getElementById("logout-btn").addEventListener("click", logout);
 window.addEventListener("pageshow", initializeCourse);
 window.addEventListener("pagehide", hideProtectedPage);
 window.addEventListener("storage", function (event) {
-    if (event.key !== COURSE_STORAGE_KEY) return;
+    if (event.key !== COURSE_STORAGE_KEY || !getCurrentUser()) return;
     const user = requireLogin();
     if (!user) return;
     try {
