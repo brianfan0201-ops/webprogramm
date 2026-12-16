@@ -4,6 +4,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { once } = require("node:events");
 const { randomUUID } = require("node:crypto");
+const { execFile } = require("node:child_process");
+const { promisify } = require("node:util");
 const { MongoMemoryReplSet } = require("mongodb-memory-server-core");
 const { getPeriods, changePeriod, schedule, draw } = require("../backend/periods");
 const { MongoClient } = require("mongodb");
@@ -24,6 +26,13 @@ test("使用獨立 MongoDB 驗證課程 API", async t => {
     });
     await once(server, "listening");
     const base = "http://127.0.0.1:" + server.address().port + "/api/";
+
+    async function runRoster(...args) {
+        const { stdout } = await promisify(execFile)(process.execPath, [require.resolve("../backend/roster-cli"), ...args], {
+            env: { ...process.env, MONGODB_URI: mongo.getUri(), MONGODB_DB: db.databaseName }
+        });
+        return stdout;
+    }
 
     async function request(cookie, method, path, body, status = 200) {
         const response = await fetch(base + path, {
@@ -51,9 +60,14 @@ test("使用獨立 MongoDB 驗證課程 API", async t => {
     for (const role of ["teacher", "student"]) {
         const email = role + "2@example.com";
         const password = randomUUID();
-        await request("", "POST", "auth/register", {
-            role, email, password, confirmPassword: password, name: role, inviteCode
+        const { result } = await request("", "POST", "auth/register", {
+            role, email, password, confirmPassword: password, name: role, inviteCode, studentNumber: "0001002"
         }, 201);
+        if (role === "student") {
+            await promisify(execFile)(process.execPath, [
+                require.resolve("../backend/user-cli"), "approve", result.user.id, "--confirm"
+            ], { env: { ...process.env, MONGODB_URI: mongo.getUri(), MONGODB_DB: db.databaseName } });
+        }
         others[role] = await login(email, password);
     }
 
@@ -159,10 +173,14 @@ test("使用獨立 MongoDB 驗證課程 API", async t => {
         await learner("POST", "/join", registration, 409);
         await others.student("POST", "/join", { courseId: limited.id }, 409);
         await changePeriod(db, "select", "close");
+        await owner("DELETE", "/" + limited.id, undefined, 409);
+        await runRoster("remove", limited.number, roster.members[0].id, "--confirm");
+        assert.deepEqual((await owner("GET", "/" + limited.id + "/members")).members, []);
+        assert.equal(await db.collection("enrollmentResults").countDocuments({ roundId, won: true }), 1);
         await owner("DELETE", "/" + limited.id);
     });
 
-    await t.test("編輯、再次登入與刪除後各帳號讀到最新資料", async () => {
+    await t.test("編輯與再次登入不能覆寫正式名單", async () => {
         const updated = await owner("PATCH", path, { name: "電腦網路", code: "SYS310", studentIds: [] });
         assert.equal(updated.course.code, course.code);
         assert.equal(updated.course.description, fields.description);
@@ -172,6 +190,47 @@ test("使用獨立 MongoDB 驗證課程 API", async t => {
         assert.equal(detail.name, "電腦網路");
         assert.equal(detail.code, undefined);
         assert.equal(detail.studentIds, undefined);
+        await owner("DELETE", path, undefined, 409);
+    });
+
+    await t.test("正式名單只允許主控代辦退選或移除，保留結果且不影響其他學生", async () => {
+        const changesForCourse = data => data.changes.filter(row => row.courseId === course.id);
+        for (const account of [teacher, student]) {
+            const { cookie } = await request("", "POST", "auth/login", {
+                email: account.email, password: passwords.get(account.email)
+            });
+            for (const [method, route] of [["POST", "/drop"], ["DELETE", "/members/" + student.id]]) {
+                const response = await fetch(base + "courses" + path + route, {
+                    method, headers: { cookie, "Content-Type": "application/json" }
+                });
+                assert.equal(response.status, 404);
+            }
+        }
+        assert.match(await runRoster("courses"), new RegExp(course.number));
+        assert.ok((await runRoster("list", course.number)).includes(student.email));
+        assert.match(await runRoster("withdraw", course.number, student.id), /--confirm/);
+        await assert.rejects(runRoster("remove", course.number, student.id, "--yes"));
+        await assert.rejects(runRoster("remove", course.number, teacher.id, "--confirm"));
+        assert.equal((await owner("GET", path)).course.memberCount, 2);
+        assert.deepEqual(changesForCourse(await learner("GET")), []);
+
+        await runRoster("withdraw", course.number, student.id, "--confirm");
+        await assert.rejects(runRoster("withdraw", course.number, student.id, "--confirm"));
+        const dashboard = await learner("GET");
+        assert.ok(dashboard.results.some(row => row.courseId === course.id && row.won));
+        assert.ok(dashboard.catalog.some(row => row.id === course.id && row.memberCount === 1));
+        const changes = changesForCourse(dashboard);
+        assert.deepEqual(changes.map(row => row.action), ["withdraw"]);
+        assert.ok(changes[0].changedAt && !changes[0].studentId);
+        assert.deepEqual(changesForCourse(await others.student("GET")), []);
+        await learner("GET", path, undefined, 404);
+        await others.student("GET", path);
+        await owner("DELETE", path, undefined, 409);
+        const [other] = (await owner("GET", path + "/members")).members;
+        await runRoster("remove", course.number, other.id, "--confirm");
+        assert.deepEqual(changesForCourse(await others.student("GET")).map(row => row.action), ["remove"]);
+        await others.student("GET", path, undefined, 404);
+        assert.deepEqual((await owner("GET", path + "/members")).members, []);
         await owner("DELETE", path);
         await learner("GET", path, undefined, 404);
         await owner("GET", path + "/members", undefined, 404);
@@ -180,6 +239,37 @@ test("使用獨立 MongoDB 驗證課程 API", async t => {
         await learner("POST", "/join", { code: course.code }, 404);
         await changePeriod(db, "select", "close");
         assert.equal((await owner("GET")).courses.length, 5);
+    });
+
+    await t.test("僅可取消自己當期的待分發登記，截止前可重登，取消者不參與分發", async () => {
+        const cancel = "/course005/cancel";
+        const { roundId } = await changePeriod(db, "select", "open");
+        const join = { courseId: "course005", roundId };
+        await request("", "POST", "courses" + cancel, { roundId }, 401);
+        await owner("POST", cancel, { roundId }, 403);
+        await learner("POST", "/course001/cancel", { roundId }, 409);
+        await learner("GET", "/course001");
+        await learner("POST", "/join", join);
+        await learner("POST", cancel, {}, 400);
+        await learner("POST", cancel, { roundId: randomUUID() }, 409);
+        await others.student("POST", cancel, { roundId, studentId: student.id }, 409);
+        await assert.rejects(runRoster("withdraw", "CS320", student.id, "--confirm"), /不在正式修課名單/);
+        assert.equal((await learner("POST", cancel, { roundId })).status, "cancelled");
+        await learner("POST", cancel, { roundId }, 409);
+        await learner("POST", "/join", join);
+        await others.student("POST", "/join", join);
+        await learner("POST", cancel, { roundId });
+        assert.equal((await owner("GET", "/course005")).course.pendingCount, 1);
+        await changePeriod(db, "select", "close");
+        await others.student("POST", cancel, { roundId }, 403);
+        assert.equal(await db.collection("enrollmentResults").countDocuments({ roundId }), 1);
+        assert.ok(!(await learner("GET")).results.some(row => row.roundId === roundId));
+        await others.student("GET", "/course005");
+        const next = await changePeriod(db, "select", "open");
+        await learner("POST", "/join", { courseId: join.courseId, roundId: next.roundId });
+        await learner("POST", cancel, { roundId }, 409);
+        await learner("POST", cancel, { roundId: next.roundId });
+        await changePeriod(db, "select", "close");
     });
 
     await t.test("重新匯入不覆寫範例課程的修改和選課", async () => {

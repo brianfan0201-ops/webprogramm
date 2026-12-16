@@ -61,7 +61,14 @@ async function openDatabase(uri) {
 async function ensureIndexes(db) {
     await db.collection("users").createIndex({ email: 1 }, { unique: true });
     await db.collection("users").createIndex({ id: 1 }, { unique: true });
+    // 教師與既有帳號沒有學號，只有填寫學號的學生需符合唯一性。
+    await db.collection("users").createIndex({ studentNumber: 1 }, {
+        unique: true, partialFilterExpression: { studentNumber: { $type: "string" } }
+    });
     await db.collection("sessions").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+    await db.collection("sessions").createIndex({ userId: 1 });
+    await db.collection("accountActions").createIndex({ userId: 1, changedAt: -1 });
+    await db.collection("enrollmentChanges").createIndex({ studentId: 1, changedAt: -1 });
     await db.collection("enrollmentResults").createIndexes([
         { key: { roundId: 1, courseId: 1, studentId: 1 }, unique: true },
         { key: { studentId: 1, closedAt: -1 } }

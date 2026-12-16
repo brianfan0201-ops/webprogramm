@@ -11,6 +11,8 @@
     "db:seed": "node --env-file-if-exists=.env backend/seed.js",
     "db:seed:courses": "node --env-file-if-exists=.env backend/seed.js --courses-only",
     "period": "node --env-file-if-exists=.env backend/period-cli.js",
+    "roster": "node --env-file-if-exists=.env backend/roster-cli.js",
+    "user": "node --env-file-if-exists=.env backend/user-cli.js",
     "test": "node --test"
   },
   "dependencies": {

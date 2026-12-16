@@ -83,7 +83,10 @@ function createCourseRouter(db) {
         const results = await db.collection("enrollmentResults").find({ studentId: req.user.id }, {
             projection: { _id: 0, studentId: 0 }
         }).sort({ closedAt: -1, number: 1 }).toArray();
-        res.json({ success: true, courses: enrolled, periods, catalog, results });
+        const changes = await db.collection("enrollmentChanges").find({ studentId: req.user.id }, {
+            projection: { _id: 0, courseId: 1, name: 1, number: 1, action: 1, changedAt: 1 }
+        }).sort({ changedAt: -1 }).toArray();
+        res.json({ success: true, courses: enrolled, periods, catalog, results, changes });
     });
 
     router.post("/", teacherOnly, async (req, res) => {
@@ -138,6 +141,24 @@ function createCourseRouter(db) {
         res.json({ success: true, status: "pending", ...result });
     });
 
+    // 只能撤回本人的當期登記，與截止分發共用同一把時段鎖。
+    router.post("/:id/cancel", requireRole("student"), async (req, res) => {
+        const roundId = req.body?.roundId;
+        if (typeof roundId !== "string" || !roundId) return fail(res, 400, "請提供選課梯次。");
+        const result = await duringPeriod(db, "select", async (session, period) => {
+            if (roundId !== period.roundId) return { status: 409, message: "選課梯次已變更，請重新整理。" };
+            const course = await courses.findOneAndUpdate(
+                { id: req.params.id, pendingIds: req.user.id },
+                { $pull: { pendingIds: req.user.id } },
+                { session, projection: { name: 1 } }
+            );
+            if (!course) return { status: 409, message: "你沒有這門課程的待分發登記。" };
+            return { name: course.name };
+        });
+        if (result.message) return fail(res, result.status, result.message);
+        res.json({ success: true, status: "cancelled", ...result });
+    });
+
     router.get("/:id", async (req, res) => {
         const periods = await getPeriods(db);
         const course = await courses.findOne({ id: req.params.id, ...myCourses(req.user) });
@@ -170,8 +191,12 @@ function createCourseRouter(db) {
 
     router.delete("/:id", teacherOnly, async (req, res) => {
         const filter = { id: req.params.id, teacherId: req.user.id };
-        const result = await courses.deleteOne({ ...filter, "pendingIds.0": { $exists: false } });
-        if (!result.deletedCount && await courses.findOne(filter)) return fail(res, 409, "已有學生登記，請等本輪結算後再刪除。");
+        const result = await courses.deleteOne({
+            ...filter, "pendingIds.0": { $exists: false }, "studentIds.0": { $exists: false }
+        });
+        if (!result.deletedCount && await courses.findOne(filter)) {
+            return fail(res, 409, "仍有待分發或修課學生，無法刪除課程。名單異動請聯絡管理員。");
+        }
         if (!result.deletedCount) return fail(res, 404, notFound);
         res.json({ success: true });
     });

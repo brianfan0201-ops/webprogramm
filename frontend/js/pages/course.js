@@ -14,6 +14,7 @@ const confirmDeleteButton = document.getElementById("confirm-delete-course-btn")
 const saveButton = document.getElementById("save-course-btn");
 let detailVersion = 0;
 let creationOpen = false;
+let canDelete = false;
 let currentCapacity;
 const capacityInput = document.getElementById("edit-capacity");
 
@@ -57,8 +58,11 @@ function renderCourse(course, user) {
     applyRoleVisibility(user.role);
     if (user.role === "teacher") {
         document.getElementById("course-code").textContent = course.code;
+        canDelete = !course.memberCount && !course.pendingCount;
+        deleteButton.disabled = confirmDeleteButton.disabled = !canDelete;
+        deleteButton.title = canDelete ? "" : "仍有待分發或修課學生，無法刪除課程。名單異動請聯絡管理員。";
         document.getElementById("delete-course-warning").textContent =
-            "確定要刪除「" + course.name + "」嗎？課程與修課名單會一併移除，無法復原。";
+            "確定要刪除「" + course.name + "」嗎？刪除後無法復原。";
         document.getElementById("publish-assignment-link").href =
             "assignment.html?courseId=" + encodeURIComponent(course.id);
     }
@@ -122,7 +126,8 @@ deletePanel.querySelector("[data-action]").addEventListener("click", function ()
 });
 
 function setSaving(pending) {
-    editButton.disabled = deleteButton.disabled = saveButton.disabled = confirmDeleteButton.disabled = pending;
+    editButton.disabled = saveButton.disabled = pending;
+    deleteButton.disabled = confirmDeleteButton.disabled = pending || !canDelete;
     editPanel.querySelector("[data-action]").disabled = pending;
     deletePanel.querySelector("[data-action]").disabled = pending;
 }
@@ -216,6 +221,10 @@ async function initializeCourse() {
 document.getElementById("logout-btn").addEventListener("click", logout);
 window.addEventListener("pageshow", initializeCourse);
 window.addEventListener("pagehide", hideProtectedPage);
+window.addEventListener("profilechange", () => {
+    const user = getCurrentUser();
+    if (user?.role === "teacher") document.getElementById("course-teacher").textContent = user.name;
+});
 document.addEventListener("visibilitychange", function () {
     const user = getCurrentUser();
     if (user && !document.hidden && !document.body.hidden && editPanel.hidden && deletePanel.hidden && !saveButton.disabled) {

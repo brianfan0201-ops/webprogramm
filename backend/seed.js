@@ -14,7 +14,7 @@ async function seedUsers(db, onCreated) {
         const passwordHash = await hashPassword(password);
         const result = await db.collection("users").updateOne(
             { id: account.id, email: account.email },
-            { $setOnInsert: { ...account, passwordHash } },
+            { $setOnInsert: { ...account, passwordHash, createdAt: new Date() } },
             { upsert: true }
         );
         if (result.upsertedCount) onCreated(account.email, password);

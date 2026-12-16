@@ -15,10 +15,9 @@ async function courseRequest(path = "", method = "GET", data) {
     } catch {
         throw new Error("無法連線到課程服務，請確認伺服器已啟動，並重新整理確認課程狀態。");
     }
-    if (response.status === 401) {
-        hideProtectedPage();
-        window.location.replace("login.html");
-        throw new Error("登入已過期，請重新登入。");
+    if (response.status === 401 || result.mustChangePassword) {
+        endSession(result.mustChangePassword ? "reset_required" : result.reason);
+        throw new Error("請重新登入。");
     }
     if (!response.ok || !result.success) {
         throw new Error(result.message || "課程操作失敗，請稍後重試。");
@@ -44,6 +43,10 @@ async function createCourse(name, description, capacity) {
 
 function registerCourse(fields, roundId) {
     return courseRequest("/join", "POST", { ...fields, roundId });
+}
+
+function cancelRegistration(id, roundId) {
+    return courseRequest("/" + encodeURIComponent(id) + "/cancel", "POST", { roundId });
 }
 
 async function updateCourse(id, name, description, capacity) {
