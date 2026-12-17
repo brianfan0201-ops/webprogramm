@@ -119,15 +119,20 @@ function createCourseRouter(db) {
     // 代碼及課名搜尋共用登記流程，不能直接寫入正式名單。
     router.post("/join", requireRole("student"), async (req, res) => {
         const { courseId, code, roundId } = req.body || {};
+        if (typeof roundId !== "string" || !roundId.trim()) return fail(res, 400, "請提供選課梯次。");
         const filter = {};
         if (typeof courseId === "string" && courseId) filter.id = courseId;
         else if (typeof code === "string" && /^[a-z0-9]{6}$/i.test(code.trim())) filter.code = code.trim().toUpperCase();
         else return fail(res, 400, "請選擇課程或輸入 6 碼課程代碼。");
 
         const result = await duringPeriod(db, "select", async (session, period) => {
-            if (roundId !== undefined && roundId !== period.roundId) {
+            if (roundId !== period.roundId) {
                 return { status: 409, message: "選課梯次已變更，請重新整理。" };
             }
+            const eligible = await db.collection("users").findOne({
+                id: req.user.id, role: "student", disabled: { $ne: true }, reviewStatus: { $ne: "pending" }
+            }, { session, projection: { _id: 1 } });
+            if (!eligible) return { status: 403, message: "目前沒有選課資格。" };
             const course = await courses.findOne(filter, { session });
             if (!course) return { status: 404, message: "找不到這門課程，請確認課程代碼。" };
             if (course.studentIds.includes(req.user.id) || course.pendingIds?.includes(req.user.id)) {
@@ -144,7 +149,7 @@ function createCourseRouter(db) {
     // 只能撤回本人的當期登記，與截止分發共用同一把時段鎖。
     router.post("/:id/cancel", requireRole("student"), async (req, res) => {
         const roundId = req.body?.roundId;
-        if (typeof roundId !== "string" || !roundId) return fail(res, 400, "請提供選課梯次。");
+        if (typeof roundId !== "string" || !roundId.trim()) return fail(res, 400, "請提供選課梯次。");
         const result = await duringPeriod(db, "select", async (session, period) => {
             if (roundId !== period.roundId) return { status: 409, message: "選課梯次已變更，請重新整理。" };
             const course = await courses.findOneAndUpdate(

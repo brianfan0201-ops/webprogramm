@@ -15,6 +15,7 @@ async function courseRequest(path = "", method = "GET", data) {
     } catch {
         throw new Error("無法連線到課程服務，請確認伺服器已啟動，並重新整理確認課程狀態。");
     }
+    if (response.status === 429) throw new Error(result.message + "請於 " + result.retryAfter + " 秒後再試。");
     if (response.status === 401 || result.mustChangePassword) {
         endSession(result.mustChangePassword ? "reset_required" : result.reason);
         throw new Error("請重新登入。");

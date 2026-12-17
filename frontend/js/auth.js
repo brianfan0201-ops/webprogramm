@@ -3,6 +3,7 @@
 // 僅在此頁記住伺服器回傳的使用者，重新進入頁面時由 /me 驗證。
 let currentUser = null;
 let sessionDeadline = 0;
+let sessionFinal = false;
 let sessionWarning;
 let nextWarning = 0;
 let checkingSession = false;
@@ -37,6 +38,9 @@ async function authRequest(action, data) {
             throw new Error();
         }
         const result = await response.json();
+        if (response.status === 429) {
+            return { success: false, message: result.message + "請於 " + result.retryAfter + " 秒後再試。" };
+        }
         if (response.status === 401 && action !== "login") {
             if (currentUser || action !== "me") return endSession(result.reason);
             return { success: true, user: null, reason: result.reason };
@@ -45,6 +49,7 @@ async function authRequest(action, data) {
             return endSession("reset_required");
         }
         if (response.ok && !result.mustChangePassword && response.headers.has("X-Session-Remaining")) {
+            sessionFinal = response.headers.get("X-Session-Final") === "true";
             sessionDeadline = Date.now() + Number(response.headers.get("X-Session-Remaining"));
             if (sessionDeadline - Date.now() > 5 * 60000) {
                 sessionWarning?.close();
@@ -114,7 +119,7 @@ function createSessionWarning() {
     dialog.setAttribute("aria-labelledby", "session-title");
     dialog.innerHTML = `
         <h2 id="session-title">登入即將到期</h2>
-        <p>剩餘時間 <strong id="session-clock"></strong>。繼續登入可延長至一小時，並保留正在填寫的內容。</p>
+        <p>剩餘時間 <strong id="session-clock"></strong>。<span id="renew-note"></span></p>
         <p class="form-error" role="alert"></p>
         <div class="account-actions">
             <button class="btn btn-primary" id="renew-session" type="button">繼續登入</button>
@@ -132,7 +137,8 @@ function createSessionWarning() {
     later.addEventListener("click", () => dialog.close());
     dialog.addEventListener("close", () => {
         dialog.querySelector(".form-error").textContent = "";
-        nextWarning = Math.min(Date.now() + 60000, sessionDeadline - 30000);
+        nextWarning = sessionFinal && sessionDeadline - Date.now() <= 30000
+            ? sessionDeadline : Math.min(Date.now() + 60000, sessionDeadline - 30000);
     });
     return dialog;
 }
@@ -141,12 +147,18 @@ function updateSessionWarning() {
     if (!currentUser || document.hidden || document.body.hidden || !sessionDeadline) return;
     const remaining = sessionDeadline - Date.now();
     if (remaining <= 0) return checkSession();
-    if (remaining > 5 * 60000 || (remaining > 30000 && Date.now() < nextWarning)) return;
+    if (remaining > 5 * 60000 || Date.now() < nextWarning) return;
     sessionWarning ??= createSessionWarning();
     const seconds = Math.ceil(remaining / 1000);
     sessionWarning.querySelector("#session-clock").textContent =
         Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-    sessionWarning.querySelector("#remind-later").hidden = remaining <= 30000;
+    sessionWarning.querySelector("#renew-note").textContent = sessionFinal
+        ? "這次登入已無法續期，請先儲存資料，到期後重新登入。"
+        : "繼續登入最多可延長一小時，同一次登入最長 8 小時。";
+    sessionWarning.querySelector("#renew-session").hidden = sessionFinal;
+    const later = sessionWarning.querySelector("#remind-later");
+    later.hidden = !sessionFinal && remaining <= 30000;
+    later.textContent = sessionFinal ? "我知道了" : "稍後提醒";
     if (!sessionWarning.open) sessionWarning.showModal();
 }
 

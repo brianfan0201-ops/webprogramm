@@ -17,8 +17,7 @@ test("使用獨立 MongoDB 驗證課程 API", async t => {
     const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
     const client = new MongoClient(mongo.getUri());
     const db = client.db("miniclass_test");
-    const inviteCode = randomUUID();
-    const server = createApp(db, inviteCode).listen(0, "127.0.0.1");
+    const server = createApp(db).listen(0, "127.0.0.1");
     t.after(async () => {
         server.close();
         await client.close();
@@ -55,19 +54,20 @@ test("使用獨立 MongoDB 驗證課程 API", async t => {
     await seedUsers(db, (email, password) => passwords.set(email, password));
     assert.equal(await seedCourses(db), 5);
     const owner = await login(teacher.email, passwords.get(teacher.email));
-    const learner = await login(student.email, passwords.get(student.email));
+    let learner = await login(student.email, passwords.get(student.email));
     const others = {};
+    async function manage(action, id) {
+        await promisify(execFile)(process.execPath, [require.resolve("../backend/user-cli"), action, id, "--confirm"], {
+            env: { ...process.env, MONGODB_URI: mongo.getUri(), MONGODB_DB: db.databaseName }
+        });
+    }
     for (const role of ["teacher", "student"]) {
         const email = role + "2@example.com";
         const password = randomUUID();
         const { result } = await request("", "POST", "auth/register", {
-            role, email, password, confirmPassword: password, name: role, inviteCode, studentNumber: "0001002"
+            role, email, password, confirmPassword: password, name: role, staffNumber: "T-1002", studentNumber: "0001002"
         }, 201);
-        if (role === "student") {
-            await promisify(execFile)(process.execPath, [
-                require.resolve("../backend/user-cli"), "approve", result.user.id, "--confirm"
-            ], { env: { ...process.env, MONGODB_URI: mongo.getUri(), MONGODB_DB: db.databaseName } });
-        }
+        await manage("approve", result.user.id);
         others[role] = await login(email, password);
     }
 
@@ -84,8 +84,8 @@ test("使用獨立 MongoDB 驗證課程 API", async t => {
         await learner("GET", "/course001/members", undefined, 403);
         await owner("POST", "/join", { code: "SYS310" }, 403);
         await learner("POST", "/join", { code: {} }, 400);
-        await learner("POST", "/join", { code: "SYS310" }, 403);
-        await learner("POST", "/join", { courseId: "course004" }, 403);
+        await learner("POST", "/join", { code: "SYS310", roundId: "closed" }, 403);
+        await learner("POST", "/join", { courseId: "course004", roundId: "closed" }, 403);
     });
 
     const fields = { name: "  計算機網路  ", description: "網路協定" };
@@ -119,14 +119,16 @@ test("使用獨立 MongoDB 驗證課程 API", async t => {
         await owner("PATCH", path, { capacity: 2 });
         await changePeriod(db, "create", "close");
         await owner("PATCH", path, { capacity: 3 }, 403);
-        await changePeriod(db, "select", "open");
+        const { roundId } = await changePeriod(db, "select", "open");
+        await learner("POST", "/join", { courseId: course.id }, 400);
+        await learner("POST", "/join", { code: course.code, roundId: " " }, 400);
         await owner("POST", "", fields, 403);
-        await learner("POST", "/join", { code: "XXXXXX" }, 404);
+        await learner("POST", "/join", { code: "XXXXXX", roundId }, 404);
         const catalog = (await learner("GET")).catalog;
         assert.ok(catalog.some(item => item.id === course.id && item.name.includes("網路")));
         assert.ok(catalog.every(item => !item.pendingIds && !item.code && !item.studentIds));
-        const join = { code: " " + course.code.toLowerCase() + " " };
-        const [a, b] = await Promise.all([learner("POST", "/join", join), others.student("POST", "/join", { courseId: course.id })]);
+        const join = { roundId, code: " " + course.code.toLowerCase() + " " };
+        const [a, b] = await Promise.all([learner("POST", "/join", join), others.student("POST", "/join", { courseId: course.id, roundId })]);
         assert.equal(a.courseId, b.courseId);
         assert.equal(a.status, "pending");
         await learner("POST", "/join", join, 409);
@@ -169,9 +171,9 @@ test("使用獨立 MongoDB 驗證課程 API", async t => {
             assert.equal(onlyMine[0].won, response.courses.some(item => item.id === limited.id));
             await person("GET", "/" + limited.id, undefined, onlyMine[0].won ? 200 : 404);
         }
-        await changePeriod(db, "select", "open");
+        const next = await changePeriod(db, "select", "open");
         await learner("POST", "/join", registration, 409);
-        await others.student("POST", "/join", { courseId: limited.id }, 409);
+        await others.student("POST", "/join", { courseId: limited.id, roundId: next.roundId }, 409);
         await changePeriod(db, "select", "close");
         await owner("DELETE", "/" + limited.id, undefined, 409);
         await runRoster("remove", limited.number, roster.members[0].id, "--confirm");
@@ -234,9 +236,9 @@ test("使用獨立 MongoDB 驗證課程 API", async t => {
         await owner("DELETE", path);
         await learner("GET", path, undefined, 404);
         await owner("GET", path + "/members", undefined, 404);
-        await learner("POST", "/join", { code: course.code }, 403);
-        await changePeriod(db, "select", "open");
-        await learner("POST", "/join", { code: course.code }, 404);
+        await learner("POST", "/join", { code: course.code, roundId: "closed" }, 403);
+        const { roundId } = await changePeriod(db, "select", "open");
+        await learner("POST", "/join", { code: course.code, roundId }, 404);
         await changePeriod(db, "select", "close");
         assert.equal((await owner("GET")).courses.length, 5);
     });
@@ -274,14 +276,36 @@ test("使用獨立 MongoDB 驗證課程 API", async t => {
 
     await t.test("重新匯入不覆寫範例課程的修改和選課", async () => {
         await owner("PATCH", "/course004", { name: "進階作業系統" });
-        await changePeriod(db, "select", "open");
-        await learner("POST", "/join", { code: "SYS310" });
+        const { roundId } = await changePeriod(db, "select", "open");
+        await learner("POST", "/join", { code: "SYS310", roundId });
         await changePeriod(db, "select", "close");
         assert.ok((await learner("GET")).results.some(r => r.courseId === "course004" && r.won && !r.lottery));
         assert.equal(await seedCourses(db), 0);
         const { course } = await learner("GET", "/course004");
         assert.equal(course.name, "進階作業系統");
         assert.equal(course.memberCount, 1);
+    });
+
+    await t.test("停用清空待分發，結算排除失格者，恢復不自動補登", async () => {
+        const { roundId } = await changePeriod(db, "select", "open");
+        const courses = db.collection("courses");
+        const join = { courseId: "course005", roundId };
+        await learner("POST", "/join", join);
+        await manage("disable", student.id);
+        assert.equal(await courses.countDocuments({ pendingIds: student.id }), 0);
+        assert.ok(await courses.findOne({ id: "course004", studentIds: student.id }));
+        await learner("POST", "/join", join, 401);
+        // 模擬舊版留下的無效登記，驗證空名單也能安全結算。
+        await courses.updateOne({ id: join.courseId }, { $set: { pendingIds: [student.id, teacher.id, "missing"] } });
+        await changePeriod(db, "select", "close");
+        assert.equal(await db.collection("enrollmentResults").countDocuments({ roundId }), 0);
+        assert.deepEqual((await courses.findOne({ id: join.courseId })).pendingIds, []);
+        await manage("enable", student.id);
+        learner = await login(student.email, passwords.get(student.email));
+        const next = await changePeriod(db, "select", "open");
+        await learner("POST", "/join", { ...join, roundId: next.roundId });
+        await learner("POST", "/course005/cancel", { roundId: next.roundId });
+        await changePeriod(db, "select", "close");
     });
 
     await t.test("排程起點包含、終點不包含，跨日後補結算並排入下一輪", async () => {
@@ -293,7 +317,7 @@ test("使用獨立 MongoDB 驗證課程 API", async t => {
         await changePeriod(db, "create", "schedule", range, before);
         await changePeriod(db, "select", "schedule", range, before);
         assert.equal((await getPeriods(db, before)).select.open, false);
-        await learner("POST", "/join", { code: "SQL320" }, 403);
+        await learner("POST", "/join", { code: "SQL320", roundId: "closed" }, 403);
         await owner("POST", "", fields, 403);
         const state = await getPeriods(db, () => start);
         assert.ok(state.create.open && state.select.open);

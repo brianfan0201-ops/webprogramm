@@ -4,11 +4,15 @@ const path = require("node:path");
 const { randomBytes, randomUUID, createHash } = require("node:crypto");
 const cookie = require("cookie");
 const express = require("express");
+const helmet = require("helmet");
+const { limitRequests, loginBlocked, failureKey } = require("./limits");
+const { REVIEW_MS, reviewDeadline } = require("./review");
 const { hashPassword, verifyPassword } = require("./password");
 const { createCourseRouter } = require("./courses");
 
 const COOKIE = "miniclass_sid";
 const SESSION_MS = 1 * 60 * 60 * 1000;
+const ABSOLUTE_MS = 8 * SESSION_MS;
 const cookieOptions = { path: "/api", httpOnly: true, sameSite: "strict" };
 
 function sessionId(token) {
@@ -29,6 +33,7 @@ function profile(user) {
     const createdAt = user.createdAt || user._id?.getTimestamp?.() || null;
     const result = { ...publicUser(user), createdAt, createdAtEstimated: !user.createdAt && !!createdAt };
     if (user.role === "student" && user.studentNumber) result.studentNumber = user.studentNumber;
+    if (user.role === "teacher" && user.staffNumber) result.staffNumber = user.staffNumber;
     return result;
 }
 
@@ -40,13 +45,25 @@ function validPassword(password) {
     return typeof password === "string" && password.trim().length > 0 && password.length >= 8 && password.length <= 128;
 }
 
-function createApp(db, teacherInviteCode = process.env.TEACHER_INVITE_CODE?.trim()) {
+function createApp(db, limits = {}) {
     const app = express();
     const users = db.collection("users");
     const sessions = db.collection("sessions");
-    app.disable("x-powered-by");
+    app.use(helmet({
+        contentSecurityPolicy: { directives: {
+            styleSrc: ["'self'"], fontSrc: ["'self'"], upgradeInsecureRequests: null
+        } },
+        strictTransportSecurity: false
+    }));
+    // 本機 HTTP 不強制轉向 HTTPS，僅安全連線送出 HSTS。
+    const hsts = helmet.strictTransportSecurity();
+    app.use((req, res, next) => req.secure ? hsts(req, res, next) : next());
     app.use("/api", (req, res, next) => {
         res.set("Cache-Control", "no-store");
+        next();
+    });
+    limitRequests(app, limits);
+    app.use("/api", (req, res, next) => {
         if (["POST", "PATCH"].includes(req.method) && !req.is("application/json")) {
             return res.status(415).json({ success: false, message: "請使用 JSON 格式。" });
         }
@@ -54,7 +71,7 @@ function createApp(db, teacherInviteCode = process.env.TEACHER_INVITE_CODE?.trim
     }, express.json({ limit: "8kb" }));
 
     app.post("/api/auth/register", async (req, res) => {
-        const { name, email, password, confirmPassword, role, inviteCode, studentNumber } = req.body || {};
+        const { name, email, password, confirmPassword, role, staffNumber, studentNumber } = req.body || {};
         if (!validName(name)) {
             return res.status(400).json({ success: false, message: "請輸入 1 至 50 個字元的姓名。" });
         }
@@ -71,13 +88,10 @@ function createApp(db, teacherInviteCode = process.env.TEACHER_INVITE_CODE?.trim
         if (role !== "student" && role !== "teacher") {
             return res.status(400).json({ success: false, message: "請選擇學生或教師身分。" });
         }
-        if (role === "student" && (typeof studentNumber !== "string" ||
-            !/^[a-z0-9][a-z0-9-]{0,31}$/i.test(studentNumber.trim()))) {
-            return res.status(400).json({ success: false, message: "請輸入學號，限 1 至 32 碼英數字，可含連字號。" });
-        }
-        if (role === "teacher" && (!teacherInviteCode || typeof inviteCode !== "string" ||
-            inviteCode.trim() !== teacherInviteCode)) {
-            return res.status(403).json({ success: false, message: "教師邀請碼無效，請向管理員確認。" });
+        const number = role === "teacher" ? staffNumber : studentNumber;
+        if (typeof number !== "string" || !/^[a-z0-9][a-z0-9-]{0,31}$/i.test(number.trim())) {
+            const label = role === "teacher" ? "教職員編號" : "學號";
+            return res.status(400).json({ success: false, message: "請輸入" + label + "，限 1 至 32 碼英數字，可含連字號。" });
         }
 
         const user = {
@@ -85,20 +99,19 @@ function createApp(db, teacherInviteCode = process.env.TEACHER_INVITE_CODE?.trim
             name: name.trim(),
             email: email.trim().toLowerCase(),
             role,
+            [role === "teacher" ? "staffNumber" : "studentNumber"]: number.trim().toUpperCase(),
+            reviewStatus: "pending",
+            disabled: true,
             createdAt: new Date(),
             passwordHash: await hashPassword(password)
         };
-        if (role === "student") {
-            user.studentNumber = studentNumber.trim().toUpperCase();
-            user.reviewStatus = "pending";
-            user.disabled = true;
-        }
+        user.reviewExpiresAt = new Date(user.createdAt.getTime() + REVIEW_MS);
         try {
             // 由唯一索引攔截同時送達的重複 Email 或學號。
             await users.insertOne(user);
         } catch (error) {
-            if (error.code === 11000 && (error.keyPattern?.email || error.keyPattern?.studentNumber)) {
-                return res.status(409).json({ success: false, message: "Email 或學號已註冊或正在審核中。如有疑問請聯絡管理員。" });
+            if (error.code === 11000 && (error.keyPattern?.email || error.keyPattern?.studentNumber || error.keyPattern?.staffNumber)) {
+                return res.status(409).json({ success: false, message: "Email 或編號已註冊或正在審核中。如有疑問請聯絡管理員。" });
             }
             throw error;
         }
@@ -107,17 +120,26 @@ function createApp(db, teacherInviteCode = process.env.TEACHER_INVITE_CODE?.trim
 
     async function issueSession(userId, passwordVersion, session, temporaryUntil) {
         const token = randomBytes(32).toString("hex");
-        const expiresAt = temporaryUntil || new Date(Date.now() + SESSION_MS);
+        const now = Date.now();
+        const expiresAt = temporaryUntil || new Date(now + SESSION_MS);
+        const absoluteExpiresAt = temporaryUntil || new Date(now + ABSOLUTE_MS);
         await sessions.insertOne({
-            _id: sessionId(token), userId, passwordVersion, expiresAt, resetOnly: !!temporaryUntil
+            _id: sessionId(token), userId, passwordVersion, expiresAt, absoluteExpiresAt, resetOnly: !!temporaryUntil
         }, { session });
-        return { token, expiresAt };
+        return { token, expiresAt, absoluteExpiresAt };
     }
 
-    function sendSession(req, res, { token, expiresAt }) {
-        const remaining = Math.max(0, expiresAt.getTime() - Date.now());
-        res.cookie(COOKIE, token, { ...cookieOptions, secure: req.secure, maxAge: Math.ceil(remaining / 1000) * 1000 });
+    function sessionTiming(res, { expiresAt, absoluteExpiresAt = expiresAt }) {
+        const remaining = Math.max(0, Math.min(expiresAt, absoluteExpiresAt) - Date.now());
         res.set("X-Session-Remaining", String(remaining));
+        res.set("X-Session-Final", String(expiresAt >= absoluteExpiresAt));
+        return remaining;
+    }
+
+    function sendSession(req, res, session) {
+        const remaining = sessionTiming(res, session);
+        const { token } = session;
+        res.cookie(COOKIE, token, { ...cookieOptions, secure: req.secure, maxAge: Math.ceil(remaining / 1000) * 1000 });
     }
 
     function rejectSession(res, reason = "expired") {
@@ -131,13 +153,19 @@ function createApp(db, teacherInviteCode = process.env.TEACHER_INVITE_CODE?.trim
             return res.status(400).json({ success: false, message: "請確認 Email 與密碼格式。" });
         }
 
+        const key = failureKey(email);
+        if (await loginBlocked(db, key, res)) return;
         const user = await users.findOne({ email: email.trim().toLowerCase() });
         if (!await verifyPassword(password, user?.passwordHash)) {
+            if (await loginBlocked(db, key, res, true)) return;
             return res.status(401).json({ success: false, message: "Email 或密碼錯誤，請重新輸入。" });
         }
 
         if (user.reviewStatus === "pending") {
-            return res.status(403).json({ success: false, message: "學生註冊申請尚待管理員審核，核准後即可登入。" });
+            const message = reviewDeadline(user) <= new Date()
+                ? "申請已過期，請待清理後重新申請或聯絡管理員。"
+                : "註冊申請尚待管理員審核，核准後即可登入。";
+            return res.status(403).json({ success: false, message });
         }
         if (user.disabled) return res.status(403).json({ success: false, message: "此帳號已停用，請聯絡管理員。" });
         const previous = currentSession(req);
@@ -156,12 +184,13 @@ function createApp(db, teacherInviteCode = process.env.TEACHER_INVITE_CODE?.trim
             if (!limited) return res.status(401).json({
                 success: false, message: "臨時密碼已使用或過期，請聯絡管理員重新核發。"
             });
+            await db.collection("loginFailures").deleteOne({ _id: key });
             sendSession(req, res, limited);
             return res.json({ success: true, mustChangePassword: true });
         }
         if (previous) await sessions.deleteOne({ _id: previous });
-        const token = await issueSession(user.id, user.passwordVersion ?? 0);
-        sendSession(req, res, token);
+        await db.collection("loginFailures").deleteOne({ _id: key });
+        sendSession(req, res, await issueSession(user.id, user.passwordVersion ?? 0));
         res.json({ success: true, user: publicUser(user) });
     });
 
@@ -171,10 +200,11 @@ function createApp(db, teacherInviteCode = process.env.TEACHER_INVITE_CODE?.trim
         const session = id && await sessions.findOne({ _id: id, expiresAt: { $gt: new Date() } });
         if (!session) return rejectSession(res);
         if (session.revokedReason) return rejectSession(res, session.revokedReason);
+        if (session.absoluteExpiresAt && session.absoluteExpiresAt <= new Date()) return rejectSession(res);
         const user = await users.findOne({ id: session.userId }, {
             projection: {
                 id: 1, name: 1, email: 1, role: 1, createdAt: 1, passwordVersion: 1,
-                disabled: 1, sessionReason: 1, temporaryUntil: 1, studentNumber: 1, reviewStatus: 1
+                disabled: 1, sessionReason: 1, temporaryUntil: 1, studentNumber: 1, staffNumber: 1, reviewStatus: 1
             }
         });
         // 改密碼時若同時有人用舊密碼登入，較晚寫入的舊版憑證也不能使用。
@@ -201,18 +231,21 @@ function createApp(db, teacherInviteCode = process.env.TEACHER_INVITE_CODE?.trim
 
     app.get("/api/auth/me", requireSession, (req, res) => {
         if (req.accountSession.resetOnly) return res.json({ success: true, mustChangePassword: true });
-        res.set("X-Session-Remaining", String(Math.max(0, req.accountSession.expiresAt - Date.now())));
+        sessionTiming(res, req.accountSession);
         res.json({ success: true, user: req.user });
     });
 
     app.post("/api/auth/renew", requireUser, async (req, res) => {
         const now = new Date();
-        const expiresAt = new Date(now.getTime() + SESSION_MS);
+        // 舊版 Session 沒有發行時間，沿用原到期時間，重新登入後套用八小時上限。
+        const deadline = req.accountSession.absoluteExpiresAt || req.accountSession.expiresAt;
+        if (deadline <= now) return rejectSession(res);
+        const expiresAt = new Date(Math.min(now.getTime() + SESSION_MS, deadline.getTime()));
         const renewed = await sessions.findOneAndUpdate({
             _id: req.accountSession._id, revokedReason: { $exists: false }, expiresAt: { $gt: now }
         }, { $set: { expiresAt } }, { returnDocument: "after" });
         if (!renewed) return rejectSession(res);
-        sendSession(req, res, { token: cookie.parse(req.headers.cookie)[COOKIE], expiresAt });
+        sendSession(req, res, { token: cookie.parse(req.headers.cookie)[COOKIE], expiresAt, absoluteExpiresAt: deadline });
         res.json({ success: true, expiresAt });
     });
 
@@ -224,7 +257,7 @@ function createApp(db, teacherInviteCode = process.env.TEACHER_INVITE_CODE?.trim
         const user = await users.findOneAndUpdate(
             { id: req.user.id, name: req.user.name },
             { $set: { name: name.trim() } },
-            { returnDocument: "after", projection: { id: 1, name: 1, email: 1, role: 1, createdAt: 1, studentNumber: 1 } }
+            { returnDocument: "after", projection: { id: 1, name: 1, email: 1, role: 1, createdAt: 1, studentNumber: 1, staffNumber: 1 } }
         );
         if (!user) return res.status(409).json({ success: false, message: "帳號資料已變更，請重新整理。" });
         res.json({ success: true, user: profile(user) });

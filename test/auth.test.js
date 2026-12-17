@@ -28,8 +28,8 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
     assert.equal(teacher.password, undefined);
     assert.ok(teacher.passwordHash && teacher.passwordHash !== credentials.get(teacher.email));
 
-    const inviteCode = randomBytes(18).toString("base64url");
-    const server = createApp(db, inviteCode).listen(0, "127.0.0.1");
+    // 功能測試使用同一 IP 連續提交大量表單，預設流量限制另行驗證。
+    const server = createApp(db, { register: 100, login: 100 }).listen(0, "127.0.0.1");
     await once(server, "listening");
     t.after(() => server.close());
     const base = "http://127.0.0.1:" + server.address().port;
@@ -41,7 +41,36 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         });
     }
 
-    assert.equal((await fetch(base + "/login.html")).status, 200);
+    await t.test("Helmet 保護靜態頁面，本機 HTTP 不強制升級", async () => {
+        const page = await fetch(base + "/login.html");
+        assert.equal(page.status, 200);
+        assert.equal(page.headers.get("x-content-type-options"), "nosniff");
+        assert.equal(page.headers.get("x-frame-options"), "SAMEORIGIN");
+        assert.equal(page.headers.get("x-powered-by"), null);
+        const policy = page.headers.get("content-security-policy");
+        assert.match(policy, /script-src 'self'/);
+        assert.match(policy, /frame-ancestors 'self'/);
+        assert.doesNotMatch(policy, /unsafe-inline|upgrade-insecure-requests/);
+    });
+
+    await t.test("同 IP 的登入、註冊與一般 API 使用預設限制", async t => {
+        const limited = createApp(db).listen(0, "127.0.0.1");
+        t.after(() => limited.close());
+        await once(limited, "listening");
+        const url = "http://127.0.0.1:" + limited.address().port;
+        const post = path => fetch(url + "/api/auth/" + path, { method: "POST" });
+        let used = 0;
+        for (const [path, limit] of [["login", 20], ["register", 10]]) {
+            for (let i = 0; i < limit; i++) assert.equal((await post(path)).status, 415);
+            const blocked = await post(path);
+            assert.equal(blocked.status, 429);
+            assert.ok(Number(blocked.headers.get("retry-after")) > 0);
+            used += limit + 1;
+        }
+        for (; used < 180; used++) assert.equal((await fetch(url + "/api/auth/me")).status, 401);
+        assert.equal((await fetch(url + "/api/auth/me")).status, 429);
+        assert.equal((await fetch(url + "/login.html")).status, 200);
+    });
     for (const path of ["/data/users.json", "/data/courses.json", "/backend/data/courses.json", "/backend/data/users.json", "/.env"]) {
         assert.equal((await fetch(base + path)).status, 404);
     }
@@ -55,7 +84,7 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         password, confirmPassword: password, id: teacher.id, studentNumber: "  00a-235  ",
         reviewStatus: "approved", disabled: false
     };
-    await t.test("資料錯誤或未提供正確教師邀請碼時不建立帳號", async () => {
+    await t.test("資料錯誤或缺少教職員編號時不建立帳號", async () => {
         for (const invalid of [
             { name: "  " }, { name: "x".repeat(51) }, { email: "wrong" }, { email: {} },
             { password: "short", confirmPassword: "short" }, { confirmPassword: "mismatch" },
@@ -67,7 +96,7 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         }
         for (const code of [undefined, "wrong-code"]) {
             const response = await request("register", { ...registration, role: "teacher", inviteCode: code });
-            assert.equal(response.status, 403);
+            assert.equal(response.status, 400);
         }
         assert.equal(await db.collection("users").countDocuments(), 2);
     });
@@ -112,7 +141,7 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         assert.equal(me.user.studentNumber, "00A-235");
         const changed = await request("name", { name: "新姓名", studentNumber: "other" }, cookie);
         assert.equal((await changed.json()).user.studentNumber, "00A-235");
-        assert.match(await admin("history", user.id), /核准學生申請/);
+        assert.match(await admin("history", user.id), /核准註冊申請/);
     });
 
     await t.test("退回釋出學號及 Email，重送後舊申請 ID 不能再核准", async () => {
@@ -121,7 +150,7 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         assert.match(await admin("reject", first.id), /--confirm/);
         assert.equal((await request("register", data)).status, 409);
         await admin("reject", first.id, "--confirm");
-        assert.match(await admin("history", first.id), /退回學生申請/);
+        assert.match(await admin("history", first.id), /退回註冊申請/);
         const second = (await (await request("register", data)).json()).user;
         assert.notEqual(first.id, second.id);
         await assert.rejects(admin("approve", first.id, "--confirm"));
@@ -135,18 +164,48 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         assert.equal(await db.collection("accountActions").countDocuments({ userId: second.id }), 1);
     });
 
-    await t.test("教師邀請碼驗證成功後可登入，資料庫不儲存邀請碼", async () => {
+    await t.test("教師必填唯一教職員編號，主控核准後才可登入", async () => {
         const email = "new-teacher@example.com";
-        const response = await request("register", {
-            ...registration, name: "測試教師", email, role: "teacher", inviteCode
-        });
+        const data = { ...registration, name: "測試教師", email, role: "teacher", staffNumber: " t-001 " };
+        const response = await request("register", data);
         assert.equal(response.status, 201);
         const user = await db.collection("users").findOne({ email });
-        assert.equal(user.inviteCode, undefined);
+        assert.equal(user.staffNumber, "T-001");
         assert.equal(user.studentNumber, undefined);
-        assert.equal(user.reviewStatus, undefined);
+        assert.equal(user.reviewStatus, "pending");
+        assert.equal(user.disabled, true);
+        assert.equal(user.reviewExpiresAt - user.createdAt, 7 * 86400000);
+        assert.equal((await request("register", { ...data, email: "dup@example.com", staffNumber: "T-001" })).status, 409);
+        assert.equal((await request("login", { email, password })).status, 403);
+        assert.ok((await admin("pending")).includes(user.staffNumber));
+        await admin("approve", user.id, "--confirm");
+        assert.equal((await db.collection("users").findOne({ email })).reviewExpiresAt, undefined);
         const login = await request("login", { email, password });
         assert.equal((await login.json()).user.role, "teacher");
+        const cookie = login.headers.get("set-cookie").split(";")[0];
+        assert.equal((await (await request("me", undefined, cookie)).json()).user.staffNumber, "T-001");
+    });
+
+    await t.test("過期申請無法核准，預覽不刪除，清理保留正常申請與正式帳號", async () => {
+        const users = db.collection("users");
+        const expired = (await (await request("register", {
+            ...registration, email: "old@example.com", studentNumber: "S-OLD"
+        })).json()).user;
+        const valid = (await (await request("register", {
+            ...registration, email: "current@example.com", studentNumber: "S-NEW"
+        })).json()).user;
+        await users.updateOne({ id: expired.id }, {
+            $set: { createdAt: new Date(Date.now() - 8 * 86400000) }, $unset: { reviewExpiresAt: "" }
+        });
+        await assert.rejects(admin("approve", expired.id, "--confirm"), /過期/);
+        assert.ok((await admin("cleanup-expired")).includes(expired.id));
+        assert.ok(await users.findOne({ id: expired.id }));
+        await admin("cleanup-expired", "--confirm");
+        assert.equal(await users.findOne({ id: expired.id }), null);
+        assert.ok(await users.findOne({ id: valid.id }));
+        assert.ok(await users.findOne({ id: teacher.id }));
+        assert.match(await admin("history", expired.id), /清理過期/);
+        await admin("reject", valid.id, "--confirm");
     });
 
     for (const account of accounts) {
@@ -264,6 +323,45 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         });
         return stdout;
     }
+
+    await t.test("連錯五次鎖定 15 分鐘，冷卻後成功登入清除紀錄", async () => {
+        const failures = db.collection("loginFailures");
+        const key = require("../backend/limits").failureKey(student.email);
+        const correct = { email: student.email, password: original };
+        const wrong = { email: student.email.toUpperCase(), password: "wrong-password" };
+        for (let i = 0; i < 4; i++) assert.equal((await request("login", wrong)).status, 401);
+        const locked = await request("login", wrong);
+        assert.equal(locked.status, 429);
+        const seconds = Number(locked.headers.get("retry-after"));
+        assert.ok(seconds > 890 && seconds <= 900);
+        assert.equal((await locked.json()).retryAfter, seconds);
+        assert.equal((await request("login", correct)).status, 429);
+        await failures.updateOne({ _id: key }, { $set: { expiresAt: new Date(0) } });
+        assert.equal((await request("login", wrong)).status, 401);
+        assert.equal((await failures.findOne({ _id: key })).count, 1);
+        const login = await request("login", correct);
+        assert.equal(login.status, 200);
+        assert.equal(await failures.findOne({ _id: key }), null);
+        await request("logout", {}, login.headers.get("set-cookie").split(";")[0]);
+    });
+
+    await t.test("八小時上限與舊版憑證無法再延長", async () => {
+        const cookie = await signIn(student.email, original);
+        const filter = { userId: student.id };
+        const row = await sessions.findOne(filter, { sort: { absoluteExpiresAt: -1 } });
+        assert.ok(row.absoluteExpiresAt.getTime() > Date.now() + 8 * 3600000 - 10000);
+        const deadline = new Date(Date.now() + 120000);
+        await sessions.updateMany(filter, { $set: { absoluteExpiresAt: deadline } });
+        const renewal = await request("renew", {}, cookie);
+        assert.equal(renewal.headers.get("x-session-final"), "true");
+        assert.equal((await renewal.json()).expiresAt, deadline.toISOString());
+        await sessions.updateMany(filter, { $unset: { absoluteExpiresAt: "" } });
+        assert.equal((await (await request("renew", {}, cookie)).json()).expiresAt, deadline.toISOString());
+        await sessions.updateMany(filter, { $set: { absoluteExpiresAt: new Date(0) } });
+        assert.equal((await request("me", undefined, cookie)).status, 401);
+        assert.equal((await request("renew", {}, cookie)).status, 401);
+        await sessions.deleteMany(filter);
+    });
 
     await t.test("只有有效憑證可主動續期，查詢不會延長期限", async () => {
         const cookie = await signIn(student.email, original);

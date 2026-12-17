@@ -10,11 +10,10 @@ const registerForm = document.getElementById("register-form");
 const registerRole = document.getElementById("register-role");
 const registerButton = document.getElementById("register-btn");
 const registerError = document.getElementById("register-error");
-const inviteCode = document.getElementById("teacher-invite-code");
 const togglePasswordButton = document.getElementById("toggle-password-btn");
 let loginPending = false;
 
-document.getElementById("preview-note").textContent = "學生填寫學號後由管理員審核。教師請先向管理員索取邀請碼。";
+document.getElementById("preview-note").textContent = "學生請填學號，教師請填教職員編號。請在送出申請後 7 天內聯絡管理員核對身分，逾期須重新申請。";
 const studentGroup = document.createElement("div");
 studentGroup.className = "form-group";
 studentGroup.hidden = true;
@@ -22,8 +21,8 @@ studentGroup.innerHTML = `
     <label for="student-number" class="form-label">學號（必填）</label>
     <input id="student-number" class="form-control" name="studentNumber" type="text"
         autocomplete="off" spellcheck="false" maxlength="32" aria-describedby="student-help" disabled>
-    <p id="student-help">請填寫本人學號，保留開頭的 0。管理員核准後才能登入。</p>`;
-document.getElementById("teacher-invite-group").before(studentGroup);
+    <p id="student-help">請保留編號開頭的 0。管理員核准後才能登入。</p>`;
+document.getElementById("teacher-invite-group").replaceWith(studentGroup);
 const studentNumber = studentGroup.querySelector("input");
 
 const reasonMessages = {
@@ -193,17 +192,15 @@ document.getElementById("show-login-link").addEventListener("click", function (e
 });
 
 function updateRegistrationFields() {
-    const student = registerRole.value === "student";
-    studentGroup.hidden = !student;
-    studentNumber.disabled = !student;
-    studentNumber.required = student;
-    if (!student) studentNumber.value = "";
-    registerButton.textContent = student ? "送出註冊申請" : "註冊";
     const teacher = registerRole.value === "teacher";
-    document.getElementById("teacher-invite-group").hidden = !teacher;
-    inviteCode.disabled = !teacher;
-    inviteCode.required = teacher;
-    if (!teacher) inviteCode.value = "";
+    const selected = teacher || registerRole.value === "student";
+    const name = teacher ? "staffNumber" : "studentNumber";
+    if (!selected || studentNumber.name !== name) studentNumber.value = "";
+    studentGroup.hidden = studentNumber.disabled = !selected;
+    studentNumber.required = selected;
+    studentNumber.name = name;
+    studentGroup.querySelector("label").textContent = teacher ? "教職員編號（必填）" : "學號（必填）";
+    registerButton.textContent = "送出註冊申請";
 }
 
 registerRole.addEventListener("change", updateRegistrationFields);
@@ -224,17 +221,17 @@ registerForm.addEventListener("submit", async function (event) {
         return;
     }
 
-    if (registerRole.value === "student") {
-        if (!/^[a-z0-9][a-z0-9-]{0,31}$/i.test(studentNumber.value)) {
-            registerError.textContent = "學號限英數字，可含連字號，並以英數字開頭。";
-            studentNumber.focus();
-            return;
-        }
-        studentNumber.value = studentNumber.value.toUpperCase();
-        if (!window.confirm("確認送出學生註冊申請？\n姓名　" + fields.name.value +
-            "\n學號　" + studentNumber.value + "\nEmail　" + fields.email.value +
-            "\n核准後才能登入，請確認資料正確。")) return;
+    const teacher = registerRole.value === "teacher";
+    const label = teacher ? "教職員編號" : "學號";
+    if (!/^[a-z0-9][a-z0-9-]{0,31}$/i.test(studentNumber.value)) {
+        registerError.textContent = label + "限英數字，可含連字號，並以英數字開頭。";
+        studentNumber.focus();
+        return;
     }
+    studentNumber.value = studentNumber.value.toUpperCase();
+    if (!window.confirm("確認送出" + (teacher ? "教師" : "學生") + "註冊申請？\n姓名　" + fields.name.value +
+        "\n" + label + "　" + studentNumber.value + "\nEmail　" + fields.email.value +
+        "\n核准後才能登入，請確認資料正確。")) return;
     registerButton.disabled = true;
     registerButton.textContent = "送出中…";
     try {
@@ -246,12 +243,7 @@ registerForm.addEventListener("submit", async function (event) {
         registerForm.reset();
         showAuthSection(false);
         loginEmail.value = result.user.email;
-        if (result.reviewStatus === "pending") {
-            loginStatus.textContent = "申請已送出，請向管理員確認審核進度。核准後即可使用剛設定的密碼登入。";
-        } else {
-            loginStatus.textContent = "註冊成功！請輸入密碼登入。";
-            loginPassword.focus();
-        }
+        loginStatus.textContent = "申請已送出，請於 7 天內完成管理員審核。核准後即可使用剛設定的密碼登入。";
     } finally {
         registerButton.disabled = false;
         updateRegistrationFields();

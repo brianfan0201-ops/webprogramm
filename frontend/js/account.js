@@ -90,8 +90,10 @@ export function openAccount(user) {
     dialog.querySelector("#profile-id").textContent = user.id;
     dialog.querySelector("#profile-role").textContent = user.role === "teacher" ? "教師" : "學生";
     const number = dialog.querySelector("#profile-number");
-    dialog.querySelector("#profile-number-label").hidden = number.hidden = !user.studentNumber;
-    number.textContent = user.studentNumber || "";
+    const label = dialog.querySelector("#profile-number-label");
+    number.textContent = user.staffNumber || user.studentNumber || "";
+    label.textContent = user.role === "teacher" ? "教職員編號" : "學號";
+    label.hidden = number.hidden = !number.textContent;
     const date = user.createdAt
         ? new Date(user.createdAt).toLocaleDateString("zh-TW", { timeZone: "Asia/Taipei" }) : "無紀錄";
     dialog.querySelector("#profile-date").textContent = date + (user.createdAtEstimated ? "（推估）" : "");

@@ -52,14 +52,20 @@ function draw(applicants, seats) {
 async function settle(db, session, period, closedAt) {
     const courses = db.collection("courses");
     const rows = await courses.find({ "pendingIds.0": { $exists: true } }, { session }).toArray();
+    if (!rows.length) return;
+    const ids = [...new Set(rows.flatMap(course => course.pendingIds))];
+    const eligible = new Set(await db.collection("users").distinct("id", {
+        id: { $in: ids }, role: "student", disabled: { $ne: true }, reviewStatus: { $ne: "pending" }
+    }, { session }));
     for (const course of rows) {
         const seats = Math.max(0, capacityOf(course) - course.studentIds.length);
-        const winners = new Set(draw(course.pendingIds, seats));
-        const results = course.pendingIds.map(studentId => ({
+        const applicants = course.pendingIds.filter(id => eligible.has(id));
+        const winners = new Set(draw(applicants, seats));
+        const results = applicants.map(studentId => ({
             studentId, roundId: period.roundId, courseId: course.id, name: course.name, number: course.number,
-            closedAt, lottery: course.pendingIds.length > seats, won: winners.has(studentId)
+            closedAt, lottery: applicants.length > seats, won: winners.has(studentId)
         }));
-        await db.collection("enrollmentResults").insertMany(results, { session });
+        if (results.length) await db.collection("enrollmentResults").insertMany(results, { session });
         await courses.updateOne({ _id: course._id }, {
             $addToSet: { studentIds: { $each: [...winners] } },
             $set: { pendingIds: [] }
