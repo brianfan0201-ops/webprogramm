@@ -360,6 +360,10 @@ body:has(#login-form)::before {
     animation: rise .75s .08s var(--ease) backwards;
 }
 
+.main-content:has(#register-section[hidden]) > #preview-note {
+    display: none;
+}
+
 .main-content:has(#login-form) > #preview-note {
     order: 1;
     margin-top: 1.5rem;
@@ -1145,7 +1149,7 @@ time { font-variant-numeric: lining-nums tabular-nums; }
     :is(#login-section, #register-section) > p { margin-top: 1rem; }
 }
 
-/* 短螢幕先顯示模擬登入提醒，避免被擠到畫面下方。 */
+/* 短螢幕將註冊提醒放在表單上方。 */
 @media (max-width: 56rem) and (max-height: 52rem), (max-height: 42rem) {
     .main-content:has(#login-form) > #preview-note {
         order: -1;

@@ -13,6 +13,7 @@ const registerError = document.getElementById("register-error");
 const togglePasswordButton = document.getElementById("toggle-password-btn");
 let loginPending = false;
 
+loginForm.setAttribute("aria-describedby", "login-error");
 document.getElementById("preview-note").textContent = "學生請填學號，教師請填教職員編號。請在送出申請後 7 天內聯絡管理員核對身分，逾期須重新申請。";
 const studentGroup = document.createElement("div");
 studentGroup.className = "form-group";
@@ -73,7 +74,6 @@ function showPasswordReset() {
     registerForm.reset();
     document.getElementById("login-section").hidden = true;
     document.getElementById("register-section").hidden = true;
-    document.getElementById("preview-note").hidden = true;
     resetSection.hidden = false;
     resetForm.elements.newPassword.focus();
 }
