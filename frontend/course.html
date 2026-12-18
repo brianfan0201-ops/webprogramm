@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>課程詳細資訊 | MiniClass</title>
+    <script src="js/auth.js" defer></script>
+    <script src="js/courses.js" defer></script>
+    <script src="js/pages/course.js" defer></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body hidden>
+    <a class="skip-link" href="#main-content">跳至主要內容</a>
+    <header class="header">
+        <a class="brand" href="index.html">MiniClass</a>
+        <button id="menu-toggle-btn" class="btn btn-secondary" type="button" aria-label="開啟手機版選單（待開放）" aria-controls="sidebar" disabled>選單（待開放）</button>
+        <p>使用者：<span id="user-name" data-field="user-name">載入中…</span> · 身分：<span id="user-role" data-field="user-role">載入中…</span></p>
+        <button id="account-btn" class="btn btn-secondary" type="button" disabled>個人帳號（待開放）</button>
+        <button id="logout-btn" class="btn btn-secondary" type="button" disabled>登出</button>
+    </header>
+
+    <aside id="sidebar" class="sidebar">
+        <nav aria-label="主要導覽">
+            <ul>
+                <li><a class="nav-link" href="index.html">個人首頁</a></li>
+                <li><a class="nav-link" href="index.html#course-list">我的課程</a></li>
+                <li data-role="student" hidden><a class="nav-link" href="index.html#selection">選課與結果</a></li>
+            </ul>
+        </nav>
+    </aside>
+
+    <main id="main-content" class="main-content" data-course-id="">
+        <header class="page-header">
+            <a href="index.html">返回個人首頁</a>
+            <h1 id="course-title">課程詳細資訊</h1>
+            <p id="preview-note">重新整理頁面即可查看最新的課程資訊。</p>
+            <p id="course-error" class="form-error" role="alert"></p>
+            <p id="course-status" role="status"></p>
+        </header>
+
+        <section id="course-info" class="section" aria-labelledby="course-info-title">
+            <h2 id="course-info-title">課程基本資訊</h2>
+            <p id="course-description"></p>
+            <dl>
+                <dt>課號</dt>
+                <dd id="course-number"></dd>
+                <dt>授課教師</dt>
+                <dd id="course-teacher"></dd>
+                <dt>修課人數</dt>
+                <dd><span data-field="member-count">0</span> 人</dd>
+                <dt>修課上限</dt>
+                <dd id="course-capacity"></dd>
+                <dt>本輪登記</dt>
+                <dd id="course-pending"></dd>
+            </dl>
+        </section>
+
+        <section class="section" data-role="teacher" hidden aria-labelledby="course-management-title">
+            <h2 id="course-management-title">教師專區：課程管理</h2>
+            <p>課程代碼：<code id="course-code"></code></p>
+            <button id="copy-code-btn" class="btn btn-secondary" type="button" aria-describedby="course-code">複製課程代碼</button>
+            <p id="copy-code-status" role="status"></p>
+            <button id="edit-course-btn" class="btn btn-secondary" type="button" aria-controls="edit-course-panel" aria-expanded="false">編輯課程</button>
+            <button id="delete-course-btn" class="btn btn-danger" type="button" aria-controls="delete-course-confirmation" aria-expanded="false">刪除課程</button>
+
+            <section id="edit-course-panel" class="section" hidden aria-labelledby="edit-course-title">
+                <h3 id="edit-course-title">編輯課程</h3>
+                <form id="edit-course-form" method="dialog" aria-describedby="preview-note edit-course-error">
+                    <div class="form-group">
+                        <label for="edit-course-name" class="form-label">課程名稱（必填）</label>
+                        <input id="edit-course-name" class="form-control" name="name" type="text" minlength="1" maxlength="100" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="edit-course-description" class="form-label">課程描述（必填）</label>
+                        <textarea id="edit-course-description" class="form-control" name="description" rows="4" minlength="1" maxlength="1000" required></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="edit-capacity" class="form-label">修課人數上限</label>
+                        <input id="edit-capacity" class="form-control" name="capacity" type="number" min="1" max="10000" required>
+                        <p>僅可在開課期間且尚無人登記時調整，上限不得低於已修課人數。</p>
+                    </div>
+                    <p id="edit-course-error" class="form-error" role="alert"></p>
+                    <button id="save-course-btn" class="btn btn-primary" type="submit">儲存</button>
+                    <button class="btn btn-secondary" type="button" data-action="cancel-edit-course">取消</button>
+                </form>
+            </section>
+
+            <section id="delete-course-confirmation" hidden class="section" aria-labelledby="delete-course-title" aria-describedby="delete-course-warning">
+                <h3 id="delete-course-title">刪除課程確認</h3>
+                <p id="delete-course-warning"></p>
+                <button id="confirm-delete-course-btn" class="btn btn-danger" type="button">確認刪除</button>
+                <button class="btn btn-secondary" type="button" data-action="cancel-delete-course">取消</button>
+                <p id="delete-course-error" class="form-error" role="alert"></p>
+            </section>
+        </section>
+
+        <section class="section" data-role="teacher" hidden aria-labelledby="members-title">
+            <h2 id="members-title">教師專區：班級成員</h2>
+            <p>修課學生人數：<span id="member-count" data-field="member-count">0</span> 人</p>
+            <p id="member-list-error" class="form-error" role="alert"></p>
+            <p id="members-empty" hidden>目前還沒有學生加入。</p>
+            <table class="data-table">
+                <caption>修課學生名單</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">學生姓名</th>
+                        <th scope="col">Email</th>
+                    </tr>
+                </thead>
+                <tbody id="member-list"></tbody>
+            </table>
+        </section>
+
+        <section id="assignment-list" class="section" aria-labelledby="assignments-title">
+            <h2 id="assignments-title">課程作業</h2>
+            <p id="assignment-integration-note">作業功能待整合。</p>
+            <p id="assignment-list-error" class="form-error" role="alert"></p>
+            <!-- GET /api/courses/:id/assignments；兩種角色顯示同一份作業的不同資訊。 -->
+            <section class="section" data-role="teacher" hidden aria-labelledby="teacher-assignments-title">
+                <h3 id="teacher-assignments-title">教師專區：作業管理</h3>
+                <a id="publish-assignment-link" class="btn btn-primary" href="assignment.html" data-integration="pending" aria-describedby="assignment-integration-note">發布作業（待整合）</a>
+                <div id="teacher-assignment-list" class="assignment-list">
+                    <article class="card assignment-card" data-assignment-id="assignment001" aria-labelledby="teacher-assignment-title">
+                        <h4 id="teacher-assignment-title">作業一：HTML 語意化頁面</h4>
+                        <p>截止日期：<time datetime="2026-12-20T23:59:00+08:00">2026 年 12 月 20 日 23:59（臺北時間）</time></p>
+                        <p>繳交人數：1 / <span data-field="member-count">0</span> 人（示例）</p>
+                        <a href="assignment.html?id=assignment001" data-integration="pending" aria-describedby="assignment-integration-note">管理作業一（待整合）</a>
+                    </article>
+                </div>
+            </section>
+            <section class="section" data-role="student" hidden aria-labelledby="student-assignments-title">
+                <h3 id="student-assignments-title">學生專區：作業與成績</h3>
+                <p><a href="#course-info">查看課程資訊</a></p>
+                <div id="student-assignment-list" class="assignment-list">
+                    <article class="card assignment-card" data-assignment-id="assignment001" aria-labelledby="student-assignment-title">
+                        <h4 id="student-assignment-title">作業一：HTML 語意化頁面</h4>
+                        <p>截止日期：<time datetime="2026-12-20T23:59:00+08:00">2026 年 12 月 20 日 23:59（臺北時間）</time></p>
+                        <p>繳交狀態：<span data-field="submission-status">已繳交</span></p>
+                        <p>成績：<span data-field="grade">待批改</span></p>
+                        <a href="assignment.html?id=assignment001" data-integration="pending" aria-describedby="assignment-integration-note">查看作業一（待整合）</a>
+                    </article>
+                </div>
+            </section>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <p>MiniClass · 課程與作業管理平台</p>
+    </footer>
+</body>
+</html>

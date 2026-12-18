@@ -1,0 +1,14 @@
+[
+    {
+        "id": "user001",
+        "name": "王老師",
+        "email": "teacher@example.com",
+        "role": "teacher"
+    },
+    {
+        "id": "user002",
+        "name": "陳同學",
+        "email": "student@example.com",
+        "role": "student"
+    }
+]

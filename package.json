@@ -1,0 +1,27 @@
+{
+  "name": "miniclass",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env backend/server.js",
+    "db:check": "node --env-file-if-exists=.env backend/check-db.js",
+    "db:seed": "node --env-file-if-exists=.env backend/seed.js",
+    "db:seed:courses": "node --env-file-if-exists=.env backend/seed.js --courses-only",
+    "period": "node --env-file-if-exists=.env backend/period-cli.js",
+    "roster": "node --env-file-if-exists=.env backend/roster-cli.js",
+    "user": "node --env-file-if-exists=.env backend/user-cli.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "cookie": "^1.1.1",
+    "express": "^5.3.0",
+    "helmet": "^8.3.1",
+    "mongodb": "^7.10.0"
+  },
+  "devDependencies": {
+    "mongodb-memory-server-core": "^11.5.0"
+  }
+}
