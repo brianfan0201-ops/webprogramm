@@ -934,10 +934,13 @@ dd { font-weight: 700; }
 
 [aria-labelledby="course-management-title"] { grid-area: 3 / 1; }
 [aria-labelledby="members-title"] { grid-area: 2 / 2; }
-#assignment-list { grid-column: 2; }
-#assignment-integration-note { margin-bottom: 1rem; }
-#publish-assignment-link { margin-bottom: 1rem; }
-#student-assignment-list { margin-top: .9rem; }
+#assignment-list { grid-column: 1 / -1; grid-row: 4; min-width: 0; }
+#publish-assignment-link,
+#view-assignment-link { margin-bottom: 1rem; }
+#teacher-assignment-list,
+#student-assignment-list { display: grid; gap: 1rem; margin-top: .9rem; }
+#teacher-assignment-list > .card + .card,
+#student-assignment-list > .card + .card { margin-top: 0; }
 .assignment-card { --icon: var(--task); background: #f6f4e7; }
 time { font-variant-numeric: lining-nums tabular-nums; }
 
@@ -1062,7 +1065,7 @@ time { font-variant-numeric: lining-nums tabular-nums; }
     }
 
     .sidebar ~ main > .section { grid-area: auto; }
-    .sidebar ~ main > #assignment-list { grid-column: 1; }
+    .sidebar ~ main > #assignment-list { grid-area: auto; grid-column: 1; }
     .sidebar ~ main > #course-info { grid-row: 2; }
 }
 

@@ -9,6 +9,7 @@ const { limitRequests, loginBlocked, failureKey } = require("./limits");
 const { REVIEW_MS, reviewDeadline } = require("./review");
 const { hashPassword, verifyPassword } = require("./password");
 const { createCourseRouter } = require("./courses");
+const { createAssignmentRouter } = require("./assignments");
 
 const COOKIE = "miniclass_sid";
 const SESSION_MS = 1 * 60 * 60 * 1000;
@@ -64,7 +65,10 @@ function createApp(db, limits = {}) {
     });
     limitRequests(app, limits);
     app.use("/api", (req, res, next) => {
-        if (["POST", "PATCH"].includes(req.method) && !req.is("application/json")) {
+        const assignmentFileUpload = req.method === "POST" &&
+            req.path.match(/^\/assignments\/[^/]+\/(?:attachments|submissions\/files)$/) &&
+            req.is("application/octet-stream");
+        if (["POST", "PATCH"].includes(req.method) && !req.is("application/json") && !assignmentFileUpload) {
             return res.status(415).json({ success: false, message: "請使用 JSON 格式。" });
         }
         next();
@@ -321,6 +325,7 @@ function createApp(db, limits = {}) {
     });
 
     app.use("/api/courses", requireUser, createCourseRouter(db));
+    app.use("/api/assignments", requireUser, createAssignmentRouter(db));
 
     app.use("/api", (err, req, res, next) => {
         if (err.status === 400 || err.status === 413) {

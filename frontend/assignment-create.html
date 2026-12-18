@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>發布作業 | MiniClass</title>
+    <script src="js/auth.js" defer></script>
+    <script src="js/assignment.js" defer></script>
+    <script src="js/pages/assignment-create.js" defer></script>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/assignment.css">
+</head>
+<body hidden>
+    <a class="skip-link" href="#main-content">跳至主要內容</a>
+    <header class="header">
+        <a class="brand" href="index.html">MiniClass</a>
+        <button id="menu-toggle-btn" class="btn btn-secondary" type="button" disabled>選單（待開放）</button>
+        <p>使用者：<span id="user-name" data-field="user-name">載入中…</span> · 身分：<span id="user-role" data-field="user-role">載入中…</span></p>
+        <button id="account-btn" class="btn btn-secondary" type="button" disabled>個人帳號（待開放）</button>
+        <button id="logout-btn" class="btn btn-secondary" type="button" disabled>登出</button>
+    </header>
+
+    <aside id="sidebar" class="sidebar">
+        <nav aria-label="主要導覽">
+            <ul>
+                <li><a class="nav-link" href="index.html">個人首頁</a></li>
+                <li><a class="nav-link" href="index.html#course-list">我的課程</a></li>
+                <li><a class="nav-link" href="assignment.html" aria-current="page">作業管理</a></li>
+            </ul>
+        </nav>
+    </aside>
+
+    <main id="main-content" class="main-content assignment-page">
+        <header class="page-header">
+            <a id="assignment-back-link" href="index.html#course-list">返回課程作業</a>
+            <h1>發布作業</h1>
+            <p>設定作業內容、繳交期限與附件。</p>
+        </header>
+
+        <section class="form-card" aria-labelledby="assignment-form-title">
+            <h2 id="assignment-form-title" class="card-title">作業資訊</h2>
+            <form class="assignment-form" method="dialog">
+                <div class="form-group">
+                    <label class="form-label" for="assignment-title">作業標題（必填）</label>
+                    <input id="assignment-title" class="form-control" name="title" type="text" required>
+                </div>
+                <div class="assignment-form-grid">
+                    <div class="form-group">
+                        <label class="form-label" for="due-date">截止日期（必填）</label>
+                        <input id="due-date" class="form-control" name="dueDate" type="date" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="due-time">截止時間（必填）</label>
+                        <input id="due-time" class="form-control" name="dueTime" type="time" required>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="assignment-description">作業說明（必填）</label>
+                    <textarea id="assignment-description" class="form-control" name="description" rows="6" required></textarea>
+                </div>
+                <div class="form-group">
+                    <span class="form-label">作業附件</span>
+                    <label class="upload-zone" for="assignment-attachments">
+                        <span><strong>選擇作業附件</strong><span>支援 PDF、圖片及 Office 文件，每個檔案上限 10 MB</span></span>
+                        <input id="assignment-attachments" class="form-control" name="attachments" type="file"
+                            accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx" multiple>
+                    </label>
+                </div>
+                <p id="create-assignment-error" class="form-error" role="alert"></p>
+                <div class="assignment-form-actions">
+                    <a id="assignment-cancel-link" class="btn btn-secondary" href="index.html#course-list">取消</a>
+                    <button class="btn btn-primary" type="submit">發布作業</button>
+                </div>
+            </form>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <p>MiniClass · 課程與作業管理平台</p>
+    </footer>
+</body>
+</html>

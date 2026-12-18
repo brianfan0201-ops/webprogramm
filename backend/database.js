@@ -90,6 +90,12 @@ async function ensureIndexes(db) {
         { key: { teacherId: 1 } },
         { key: { studentIds: 1 } }
     ]);
+    await db.collection("assignments").createIndex({ id: 1 }, { unique: true });
+    await db.collection("assignments").createIndex({ courseId: 1, dueAt: 1 });
+    await db.collection("assignmentSubmissions").createIndex(
+        { assignmentId: 1, studentId: 1 }, { unique: true }
+    );
+    await db.collection("assignmentSubmissions").createIndex({ courseId: 1, submittedAt: -1 });
 }
 
 // 驅動程式的完整錯誤可能含有連線資訊，終端機只顯示排查提示。
