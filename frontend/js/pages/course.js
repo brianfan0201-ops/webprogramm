@@ -35,7 +35,7 @@ function courseAssignmentCard(assignment, user, memberCount) {
     } else {
         status.textContent = "繳交狀態：" + (assignment.submitted
             ? "已繳交"
-            : new Date(assignment.dueAt) <= new Date() ? "已截止" : "待繳交");
+            : new Date(assignment.dueAt) <= new Date() ? "已截止" : "未繳交");
     }
 
     const link = document.createElement("a");
