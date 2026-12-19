@@ -7,6 +7,7 @@ const { MongoMemoryReplSet } = require("mongodb-memory-server-core");
 const { MongoClient } = require("mongodb");
 const { createApp } = require("../backend/app");
 const { seedUsers, seedCourses } = require("../backend/seed");
+const { hashPassword } = require("../backend/password");
 const accounts = require("../backend/data/users.json");
 
 test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => {
@@ -24,6 +25,28 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     const passwords = new Map();
     await seedUsers(db, (email, password) => passwords.set(email, password));
     await seedCourses(db);
+    await db.collection("users").updateOne(
+        { id: accounts.find(account => account.role === "student").id },
+        { $set: { studentNumber: "100" } }
+    );
+    const secondStudentPassword = "SecondStudent!123";
+    const secondStudentAccount = {
+        id: "user-second-student",
+        name: "小明",
+        email: "second-student@example.com",
+        role: "student",
+        studentNumber: "20",
+        reviewStatus: "approved",
+        disabled: false,
+        createdAt: new Date(),
+        passwordHash: await hashPassword(secondStudentPassword)
+    };
+    await db.collection("users").insertOne(secondStudentAccount);
+    passwords.set(secondStudentAccount.email, secondStudentPassword);
+    await db.collection("courses").updateOne(
+        { id: "course001" },
+        { $addToSet: { studentIds: secondStudentAccount.id } }
+    );
 
     async function request(cookie, method, path, body, status = 200) {
         const headers = { cookie };
@@ -63,6 +86,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
 
     const teacher = await login(accounts.find(account => account.role === "teacher"));
     const student = await login(accounts.find(account => account.role === "student"));
+    const secondStudent = await login(secondStudentAccount);
 
     await request("", "GET", "assignments/course/course001", undefined, 401);
     await request(teacher, "GET", "assignments/unknown/path", undefined, 404);
@@ -111,6 +135,101 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     assert.equal(submissionFileResponse.status, 200);
     assert.equal(Buffer.from(await submissionFileResponse.arrayBuffer()).toString(), "student file");
 
+    const draftCreated = await request(teacher, "POST", "assignments", {
+        courseId: "course001",
+        title: "草稿與多次繳交",
+        description: "測試草稿、刪除及正式繳交。",
+        dueAt
+    }, 201);
+    const draftAssignment = draftCreated.result.assignment;
+    await request(student, "PATCH", "assignments/" + draftAssignment.id + "/submissions/drafts/text", {
+        text: "草稿文字"
+    });
+    const draftDeleteFile = await upload(
+        student,
+        "assignments/" + draftAssignment.id + "/submissions/drafts/files",
+        "草稿刪除.pdf",
+        "delete draft"
+    );
+    const ownDraftBeforeDelete = await request(
+        student, "GET", "assignments/" + draftAssignment.id + "/submissions"
+    );
+    assert.equal(ownDraftBeforeDelete.result.submissions[0].draftText, "草稿文字");
+    assert.equal(ownDraftBeforeDelete.result.submissions[0].files[0].status, "draft");
+    await request(
+        student,
+        "DELETE",
+        "assignments/" + draftAssignment.id + "/submissions/drafts/files/" + draftDeleteFile.file.id,
+        undefined,
+        200
+    );
+
+    await upload(
+        student,
+        "assignments/" + draftAssignment.id + "/submissions/drafts/files",
+        "第一次繳交.pdf",
+        "first submitted"
+    );
+    await request(
+        student,
+        "POST",
+        "assignments/" + draftAssignment.id + "/submissions/submit",
+        {},
+        200
+    );
+    await upload(
+        student,
+        "assignments/" + draftAssignment.id + "/submissions/drafts/files",
+        "第二次繳交.pdf",
+        "second submitted"
+    );
+    await request(
+        student,
+        "POST",
+        "assignments/" + draftAssignment.id + "/submissions/submit",
+        {},
+        200
+    );
+    await request(
+        student,
+        "POST",
+        "assignments/" + draftAssignment.id + "/submissions/submit",
+        {},
+        409
+    );
+
+    await upload(
+        secondStudent,
+        "assignments/" + draftAssignment.id + "/submissions/drafts/files",
+        "學號20繳交.pdf",
+        "second student"
+    );
+    await request(
+        secondStudent,
+        "POST",
+        "assignments/" + draftAssignment.id + "/submissions/submit",
+        {},
+        200
+    );
+
+    const teacherDraftSubmissions = await request(
+        teacher, "GET", "assignments/" + draftAssignment.id + "/submissions"
+    );
+    assert.equal(teacherDraftSubmissions.result.submissions.length, 2);
+    assert.equal(teacherDraftSubmissions.result.submissions[0].studentNumber, "20");
+    assert.equal(teacherDraftSubmissions.result.submissions[1].studentNumber, "100");
+    assert.equal(teacherDraftSubmissions.result.submissions[1].files.length, 2);
+    assert.equal(
+        teacherDraftSubmissions.result.submissions.every(row =>
+            row.files.every(file => file.status === "submitted")),
+        true
+    );
+    const isolation = await request(
+        secondStudent, "GET", "assignments/" + draftAssignment.id + "/submissions"
+    );
+    assert.equal(isolation.result.submissions.length, 1);
+    assert.equal(isolation.result.submissions[0].studentNumber, "20");
+
     const expired = await request(teacher, "POST", "assignments", {
         courseId: "course001",
         title: "已截止作業",
@@ -120,6 +239,13 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     await request(student, "POST", "assignments/" + expired.result.assignment.id + "/submissions", {
         text: "逾期"
     }, 409);
+    await upload(
+        student,
+        "assignments/" + expired.result.assignment.id + "/submissions/drafts/files",
+        "逾期草稿.pdf",
+        "expired draft",
+        409
+    );
 
     const listing = await request(student, "GET", "assignments/course/course001");
     const studentRow = listing.result.assignments.find(row => row.id === assignment.id);

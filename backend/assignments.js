@@ -64,6 +64,49 @@ async function updateSubmission(submissions, filter, update) {
     return submissions.findOne(filter);
 }
 
+function studentNumberComparator(left, right) {
+    const a = String(left || "").trim().toUpperCase();
+    const b = String(right || "").trim().toUpperCase();
+    if (/^\d+$/.test(a) && /^\d+$/.test(b)) {
+        try {
+            const leftNumber = BigInt(a);
+            const rightNumber = BigInt(b);
+            if (leftNumber < rightNumber) return -1;
+            if (leftNumber > rightNumber) return 1;
+        } catch {}
+    }
+    const leftParts = a.match(/\d+|\D+/g) || [];
+    const rightParts = b.match(/\d+|\D+/g) || [];
+    const length = Math.max(leftParts.length, rightParts.length);
+    for (let index = 0; index < length; index++) {
+        const leftPart = leftParts[index] || "";
+        const rightPart = rightParts[index] || "";
+        if (/^\d+$/.test(leftPart) && /^\d+$/.test(rightPart)) {
+            const leftNumber = BigInt(leftPart);
+            const rightNumber = BigInt(rightPart);
+            if (leftNumber < rightNumber) return -1;
+            if (leftNumber > rightNumber) return 1;
+        } else if (leftPart !== rightPart) {
+            return leftPart.localeCompare(rightPart, "zh-Hant", { numeric: false });
+        }
+    }
+    return a.localeCompare(b, "zh-Hant");
+}
+
+function normalizeSubmission(row, fallbackSubmittedAt) {
+    if (!row) return row;
+    const submittedAt = row.submittedAt || fallbackSubmittedAt || null;
+    return {
+        ...row,
+        files: (row.files || []).map(file => ({
+            ...file,
+            status: file.status || "submitted",
+            uploadedAt: file.uploadedAt || submittedAt,
+            submittedAt: file.status === "draft" ? null : (file.submittedAt || submittedAt)
+        }))
+    };
+}
+
 function createAssignmentRouter(db) {
     const router = express.Router();
     const courses = db.collection("courses");
@@ -109,7 +152,7 @@ function createAssignmentRouter(db) {
         const rows = await assignments.find({ courseId: course.id }).sort({ dueAt: 1, createdAt: -1 }).toArray();
         const ids = rows.map(row => row.id);
         const counts = ids.length ? await submissions.aggregate([
-            { $match: { assignmentId: { $in: ids } } },
+            { $match: { assignmentId: { $in: ids }, status: { $ne: "draft" } } },
             { $group: { _id: "$assignmentId", submittedCount: { $sum: 1 }, studentIds: { $addToSet: "$studentId" } } }
         ]).toArray() : [];
         const stats = new Map(counts.map(row => [row._id, row]));
@@ -184,7 +227,7 @@ function createAssignmentRouter(db) {
     });
 
     router.post("/:id/submissions/files", rawFile, async (req, res) => {
-        if (req.user.role !== "student") return fail(res, 403, "只有學生可以上傳繳交檔案。");
+        if (req.user.role !== "student") return fail(res, 403, "只有學生可以新增草稿檔案。");
         const details = await requireUpload(req, res);
         if (!details) return;
         const { assignment, course } = await getAccessibleAssignment(req.params.id, req.user);
@@ -192,30 +235,72 @@ function createAssignmentRouter(db) {
             return fail(res, 404, assignment?.error || "你不是這門課程的修課學生。");
         }
         if (new Date(assignment.dueAt) <= new Date()) {
-            return fail(res, 409, "作業已截止，無法繳交。");
+            return fail(res, 409, "作業已截止，無法新增草稿。");
         }
         const now = new Date();
         const file = await uploadFile(submissionFiles, req.body, details, {
-            kind: "submission", assignmentId: assignment.id, courseId: course.id,
+            kind: "submission", status: "draft", assignmentId: assignment.id, courseId: course.id,
             studentId: req.user.id, ownerId: req.user.id
         });
+        const draftFile = { ...file, status: "draft", uploadedAt: now, submittedAt: null };
         try {
+            const existing = await submissions.findOne({
+                assignmentId: assignment.id, studentId: req.user.id
+            });
             await updateSubmission(submissions, {
                 assignmentId: assignment.id, studentId: req.user.id
             }, {
-                $set: { studentName: req.user.name, updatedAt: now, status: "submitted" },
+                $set: {
+                    studentName: req.user.name,
+                    updatedAt: now,
+                    status: existing?.status === "submitted" ? "submitted" : "draft"
+                },
                 $setOnInsert: {
                     id: "submission-" + randomUUID(), assignmentId: assignment.id,
                     courseId: course.id, studentId: req.user.id, text: "",
-                    submittedAt: now
+                    draftText: "", submittedAt: null
                 },
-                $push: { files: file }
+                $push: { files: draftFile }
             });
         } catch (error) {
             await submissionFiles.delete(new ObjectId(file.id));
             throw error;
         }
-        res.status(201).json({ success: true, file });
+        res.status(201).json({ success: true, file: draftFile });
+    });
+
+    router.post("/:id/submissions/drafts/files", rawFile, async (req, res, next) => {
+        req.url = req.url.replace(/\/drafts\/files$/, "/files");
+        return router.handle(req, res, next);
+    });
+
+    router.patch("/:id/submissions/drafts/text", async (req, res) => {
+        if (req.user.role !== "student") return fail(res, 403, "只有學生可以上傳繳交檔案。");
+        const { assignment, course } = await getAccessibleAssignment(req.params.id, req.user);
+        if (!assignment || !course) {
+            return fail(res, 404, assignment?.error || "你不是這門課程的修課學生。");
+        }
+        if (new Date(assignment.dueAt) <= new Date()) {
+            return fail(res, 409, "作業已截止，無法修改草稿。");
+        }
+        const text = typeof req.body?.text === "string" ? req.body.text.trim() : null;
+        if (text === null) return fail(res, 400, "請提供草稿文字內容。");
+        if (text.length > 5000) return fail(res, 400, "文字內容最多 5000 字。");
+        const now = new Date();
+        const existing = await submissions.findOne({ assignmentId: assignment.id, studentId: req.user.id });
+        await updateSubmission(submissions, {
+            assignmentId: assignment.id, studentId: req.user.id
+        }, {
+            $set: {
+                studentName: req.user.name, draftText: text, updatedAt: now,
+                status: existing?.status === "submitted" ? "submitted" : "draft"
+            },
+            $setOnInsert: {
+                id: "submission-" + randomUUID(), assignmentId: assignment.id,
+                courseId: course.id, studentId: req.user.id, text: "", submittedAt: null
+            }
+        });
+        res.json({ success: true, draftText: text });
     });
 
     router.post("/:id/submissions", async (req, res) => {
@@ -227,22 +312,88 @@ function createAssignmentRouter(db) {
         if (new Date(assignment.dueAt) <= new Date()) {
             return fail(res, 409, "作業已截止，無法繳交。");
         }
-        const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
-        if (text.length > 5000) return fail(res, 400, "文字內容最多 5000 字。");
+        const inputText = typeof req.body?.text === "string" ? req.body.text.trim() : null;
+        if (inputText !== null && inputText.length > 5000) return fail(res, 400, "文字內容最多 5000 字。");
         const filter = { assignmentId: assignment.id, studentId: req.user.id };
         const existing = await submissions.findOne(filter);
-        if (!text && !existing?.files?.length) {
-            return fail(res, 400, "請輸入文字內容或選擇繳交檔案。");
-        }
         const now = new Date();
-        await updateSubmission(submissions, filter, {
-            $set: { text, studentName: req.user.name, updatedAt: now, status: "submitted" },
-            $setOnInsert: {
-                id: "submission-" + randomUUID(), assignmentId: assignment.id,
-                courseId: course.id, studentId: req.user.id, submittedAt: now, files: []
+        const draftText = inputText !== null ? inputText : (existing?.draftText || "");
+        const draftFiles = (existing?.files || []).filter(file => file.status === "draft");
+        if (!draftText && !draftFiles.length) {
+            const submittedFiles = (existing?.files || []).filter(file => file.status !== "draft");
+            if (!existing || (!existing.text && !submittedFiles.length)) {
+                return fail(res, 400, "請輸入文字內容或選擇繳交檔案。");
             }
+            return fail(res, 409, "沒有待提交的草稿，請先儲存草稿。");
+        }
+        const submission = await db.client.withSession(session => session.withTransaction(async () => {
+            const row = await submissions.findOne(filter, { session });
+            if (new Date(assignment.dueAt) <= new Date()) return { deadline: true };
+            const current = normalizeSubmission(row, now);
+            const allFiles = (current?.files || []).map(file => file.status === "draft"
+                ? { ...file, status: "submitted", submittedAt: now, uploadedAt: file.uploadedAt || now }
+                : file);
+            const text = draftText || current?.text || "";
+            if (!text && !allFiles.some(file => file.status === "submitted")) {
+                return { empty: true };
+            }
+            await submissions.updateOne(filter, {
+                $set: {
+                    text,
+                    draftText: "",
+                    studentName: req.user.name,
+                    updatedAt: now,
+                    submittedAt: now,
+                    status: "submitted",
+                    files: allFiles
+                },
+                $setOnInsert: {
+                    id: "submission-" + randomUUID(), assignmentId: assignment.id,
+                    courseId: course.id, studentId: req.user.id
+                }
+            }, { upsert: true, session });
+            const draftIds = allFiles
+                .filter(file => file.status === "submitted" && file.submittedAt && file.status !== "draft")
+                .map(file => file.id)
+                .filter(ObjectId.isValid);
+            if (draftIds.length) {
+                await db.collection("submissionFiles.files").updateMany(
+                    { _id: { $in: draftIds.map(id => new ObjectId(id)) } },
+                    { $set: { "metadata.status": "submitted" } },
+                    { session }
+                );
+            }
+            return { submission: await submissions.findOne(filter, { session }) };
+        }));
+        if (submission.deadline) return fail(res, 409, "作業已截止，無法繳交。");
+        if (submission.empty) return fail(res, 400, "請輸入文字內容或選擇繳交檔案。");
+        res.json({ success: true, submission: normalizeSubmission(submission.submission, now) });
+    });
+
+    router.post("/:id/submissions/submit", async (req, res, next) => {
+        req.url = req.url.replace(/\/submit$/, "");
+        return router.handle(req, res, next);
+    });
+
+    router.delete("/:id/submissions/drafts/files/:fileId", async (req, res) => {
+        if (req.user.role !== "student") return fail(res, 403, "只有學生可以刪除草稿檔案。");
+        const { assignment, course } = await getAccessibleAssignment(req.params.id, req.user);
+        if (!assignment || !course) return fail(res, 404, "找不到作業或你沒有查看權限。");
+        if (new Date(assignment.dueAt) <= new Date()) {
+            return fail(res, 409, "作業已截止，無法刪除草稿。");
+        }
+        if (!ObjectId.isValid(req.params.fileId)) return fail(res, 404, "找不到草稿檔案。");
+        const row = await submissions.findOne({
+            assignmentId: assignment.id, studentId: req.user.id
         });
-        res.json({ success: true, submission: await submissions.findOne(filter) });
+        const file = (row?.files || []).find(item => item.id === req.params.fileId);
+        if (!file || file.status !== "draft") return fail(res, 404, "找不到尚未繳交的草稿檔案。");
+        await submissionFiles.delete(new ObjectId(file.id));
+        await submissions.updateOne(
+            { assignmentId: assignment.id, studentId: req.user.id },
+            { $pull: { files: { id: req.params.fileId } }, $set: { updatedAt: new Date() } }
+        );
+        res.json({ success: true });
     });
 
     router.get("/:id/submissions", async (req, res) => {
@@ -258,14 +409,36 @@ function createAssignmentRouter(db) {
             projection: { _id: 0, id: 1, name: 1, studentNumber: 1 }
         }).toArray();
         const names = new Map(members.map(member => [member.id, member]));
-        res.json({
-            success: true,
-            submissions: rows.map(row => ({
-                ...row,
-                studentName: names.get(row.studentId)?.name || row.studentName,
-                studentNumber: names.get(row.studentId)?.studentNumber || ""
-            }))
-        });
+        const submissionsView = rows
+            .map(row => {
+                const member = names.get(row.studentId);
+                const normalized = normalizeSubmission(row, row.submittedAt);
+                if (req.user.role === "teacher") {
+                    const submittedFiles = normalized.files.filter(file => file.status === "submitted");
+                    if (normalized.status === "draft" && !submittedFiles.length && !normalized.text) return null;
+                    return {
+                        ...normalized,
+                        draftText: "",
+                        files: submittedFiles,
+                        studentName: member?.name || row.studentName,
+                        studentNumber: member?.studentNumber || ""
+                    };
+                }
+                return {
+                    ...normalized,
+                    studentName: member?.name || row.studentName,
+                    studentNumber: member?.studentNumber || ""
+                };
+            })
+            .filter(Boolean);
+        if (req.user.role === "teacher") {
+            submissionsView.sort((left, right) => {
+                const numberResult = studentNumberComparator(left.studentNumber, right.studentNumber);
+                if (numberResult !== 0) return numberResult;
+                return String(left.studentName).localeCompare(String(right.studentName), "zh-Hant");
+            });
+        }
+        res.json({ success: true, submissions: submissionsView });
     });
 
     router.get("/files/:fileId", async (req, res) => {
@@ -280,6 +453,10 @@ function createAssignmentRouter(db) {
         const metadata = file.metadata || {};
         const { assignment, course } = await getAccessibleAssignment(metadata.assignmentId, req.user);
         if (!assignment || !course) return fail(res, 404, "找不到檔案，或你沒有查看權限。");
+        if (metadata.kind === "submission" && metadata.status === "draft" &&
+            req.user.role !== "student") {
+            return fail(res, 404, "找不到檔案，或你沒有查看權限。");
+        }
         if (metadata.kind === "submission" &&
             (req.user.role === "student" && metadata.studentId !== req.user.id)) {
             return fail(res, 404, "找不到檔案，或你沒有查看權限。");

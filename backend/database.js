@@ -95,6 +95,12 @@ async function ensureIndexes(db) {
     await db.collection("assignmentSubmissions").createIndex(
         { assignmentId: 1, studentId: 1 }, { unique: true }
     );
+    await db.collection("assignmentSubmissions").createIndex(
+        { assignmentId: 1, status: 1, submittedAt: -1 }
+    );
+    await db.collection("assignmentSubmissions").createIndex(
+        { studentId: 1, assignmentId: 1, updatedAt: -1 }
+    );
     await db.collection("assignmentSubmissions").createIndex({ courseId: 1, submittedAt: -1 });
 }
 

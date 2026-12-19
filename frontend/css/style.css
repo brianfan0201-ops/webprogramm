@@ -559,7 +559,13 @@ body:has(#course-title) .nav-link[href*="#course-list"] {
     font-size: .9rem;
 }
 
-#user-name, #user-role { color: var(--pine); font-weight: 700; }
+[data-field="user-name"],
+[data-field="user-role"],
+#user-name,
+#user-role {
+    color: var(--pine);
+    font-weight: 700;
+}
 #account-btn { grid-area: 1 / 4; font-size: .84rem; padding-inline: .8rem; }
 #logout-btn { grid-area: 1 / 5; --icon: var(--exit); }
 

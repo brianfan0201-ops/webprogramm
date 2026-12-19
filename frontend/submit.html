@@ -15,7 +15,7 @@
     <header class="header">
         <a class="brand" href="index.html">MiniClass</a>
         <button id="menu-toggle-btn" class="btn btn-secondary" type="button" disabled>選單（待開放）</button>
-        <p>使用者：<span data-field="user-name">載入中…</span> · 身分：<span data-field="user-role">載入中…</span></p>
+        <p>使用者：<span id="user-name" data-field="user-name">載入中…</span> · 身分：<span id="user-role" data-field="user-role">載入中…</span></p>
         <button id="account-btn" class="btn btn-secondary" type="button" disabled>個人帳號（待開放）</button>
         <button id="logout-btn" class="btn btn-secondary" type="button" disabled>登出</button>
     </header>
@@ -68,20 +68,26 @@
                     <p id="submission-status" role="status"></p>
                     <form id="submission-form" class="submission-form" method="dialog">
                         <div class="form-group">
-                            <label class="form-label" for="submission-text">文字內容</label>
+                            <label class="form-label" for="submission-text">草稿文字內容</label>
                             <textarea id="submission-text" class="form-control" name="submissionText" rows="6" maxlength="5000"></textarea>
                         </div>
                         <div class="form-group">
-                            <span class="form-label">繳交檔案</span>
+                            <span class="form-label">新增草稿檔案</span>
                             <label class="upload-zone" for="submission-file">
-                                <span><strong>選擇作業檔案</strong><span>支援 PDF、圖片及 Office 文件，每個檔案上限 10 MB</span></span>
+                                <span><strong>選擇作業檔案</strong><span>支援 PDF、圖片及 Office 文件，每個檔案上限 10 MB，可選多個檔案</span></span>
                                 <input id="submission-file" class="form-control" name="submissionFile" type="file"
                                     accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx" multiple>
                             </label>
                         </div>
                         <p id="submission-error" class="form-error" role="alert"></p>
-                        <button class="btn btn-primary" type="submit">確認繳交</button>
+                        <button id="save-draft-btn" class="btn btn-secondary" type="button">儲存草稿</button>
+                        <button id="submit-assignment-btn" class="btn btn-primary" type="button">正式繳交</button>
                     </form>
+                    <section id="draft-submission" aria-labelledby="draft-submission-title" hidden>
+                        <h3 id="draft-submission-title">尚未繳交的草稿</h3>
+                        <p id="draft-submission-text"></p>
+                        <ul id="draft-submission-files" class="attachment-list"></ul>
+                    </section>
                     <section id="previous-submission" aria-labelledby="previous-submission-title" hidden>
                         <h3 id="previous-submission-title">目前已繳交</h3>
                         <p id="previous-submission-text"></p>

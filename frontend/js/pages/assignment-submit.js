@@ -39,6 +39,11 @@ function renderTeacherSubmissions(rows) {
         for (const file of submission.files || []) {
             const item = document.createElement("li");
             item.append(makeAssignmentFileLink(file));
+            const uploaded = document.createElement("small");
+            uploaded.textContent = " " + (file.uploadedAt
+                ? "上傳：" + new Date(file.uploadedAt).toLocaleString("zh-TW", { timeZone: "Asia/Taipei" })
+                : "已繳交");
+            item.append(uploaded);
             list.append(item);
         }
         files.append(list);
@@ -97,48 +102,122 @@ async function initializeAssignmentSubmitPage() {
             const form = document.getElementById("submission-form");
             const submissionStatus = document.getElementById("submission-status");
             const previous = document.getElementById("previous-submission");
+            const draftSection = document.getElementById("draft-submission");
             const textInput = form.elements.submissionText;
             const fileInput = form.elements.submissionFile;
-            const submitButton = form.querySelector('[type="submit"]');
+            const saveDraftButton = document.getElementById("save-draft-btn");
+            const submitButton = document.getElementById("submit-assignment-btn");
 
             async function refreshOwnSubmission() {
                 const [submission] = await getAssignmentSubmissions(assignmentId);
-                previous.hidden = !submission;
-                if (!submission) return;
-                textInput.value = submission.text || "";
-                document.getElementById("previous-submission-text").textContent = submission.text || "未附文字內容。";
-                renderFileLinks(document.getElementById("submission-files"), submission.files);
-                submissionStatus.textContent = "已繳交：" + new Date(submission.submittedAt).toLocaleString("zh-TW", {
-                    timeZone: "Asia/Taipei"
-                });
+                const submittedFiles = (submission?.files || []).filter(file =>
+                    file.status !== "draft");
+                const draftFiles = (submission?.files || []).filter(file =>
+                    file.status === "draft");
+
+                textInput.value = submission?.draftText || "";
+                draftSection.hidden = !draftFiles.length && !submission?.draftText;
+                document.getElementById("draft-submission-text").textContent =
+                    submission?.draftText || "未附草稿文字內容。";
+                const draftList = document.getElementById("draft-submission-files");
+                draftList.replaceChildren();
+                for (const file of draftFiles) {
+                    const item = document.createElement("li");
+                    item.className = "attachment-item";
+                    item.append(makeAssignmentFileLink(file));
+                    const meta = document.createElement("span");
+                    meta.textContent = "草稿；上傳：" + (file.uploadedAt
+                        ? new Date(file.uploadedAt).toLocaleString("zh-TW", { timeZone: "Asia/Taipei" })
+                        : "時間不明");
+                    item.append(meta);
+                    const remove = document.createElement("button");
+                    remove.type = "button";
+                    remove.className = "btn btn-danger";
+                    remove.textContent = "刪除草稿";
+                    remove.onclick = async () => {
+                        remove.disabled = true;
+                        try {
+                            await deleteSubmissionDraftFile(assignmentId, file.id);
+                            await refreshOwnSubmission();
+                        } catch (deleteError) {
+                            error.textContent = deleteError.message;
+                            remove.disabled = false;
+                        }
+                    };
+                    item.append(remove);
+                    draftList.append(item);
+                }
+
+                previous.hidden = !submittedFiles.length && !submission?.text;
+                document.getElementById("previous-submission-text").textContent =
+                    submission?.text || "未附文字內容。";
+                const submittedList = document.getElementById("submission-files");
+                submittedList.replaceChildren();
+                for (const file of submittedFiles) {
+                    const item = document.createElement("li");
+                    item.className = "attachment-item";
+                    item.append(makeAssignmentFileLink(file));
+                    const meta = document.createElement("span");
+                    meta.textContent = "已繳交；" + (file.submittedAt
+                        ? new Date(file.submittedAt).toLocaleString("zh-TW", { timeZone: "Asia/Taipei" })
+                        : "已繳交");
+                    item.append(meta);
+                    submittedList.append(item);
+                }
+                submissionStatus.textContent = submission?.submittedAt
+                    ? "最近正式繳交：" + new Date(submission.submittedAt).toLocaleString("zh-TW", {
+                        timeZone: "Asia/Taipei"
+                    })
+                    : draftFiles.length || submission?.draftText ? "草稿已儲存。" : "";
             }
 
             await refreshOwnSubmission();
             if (dueAt <= new Date()) {
                 textInput.disabled = fileInput.disabled = submitButton.disabled = true;
+                saveDraftButton.disabled = true;
+                document.querySelectorAll("#draft-submission-files button").forEach(button => {
+                    button.disabled = true;
+                });
                 submissionStatus.textContent += submissionStatus.textContent ? "；" : "";
                 submissionStatus.textContent += "已截止，無法再繳交。";
             }
-            form.onsubmit = async event => {
-                event.preventDefault();
+
+            saveDraftButton.onclick = async () => {
+                saveDraftButton.disabled = true;
                 const files = [...fileInput.files];
-                const text = textInput.value.trim();
-                if (!text && !files.length) {
-                    error.textContent = "請輸入文字內容或選擇繳交檔案。";
-                    return;
-                }
-                submitButton.disabled = true;
                 error.textContent = "";
                 try {
+                    await saveSubmissionDraft(assignmentId, textInput.value);
                     for (const file of files) await uploadSubmissionFile(assignmentId, file);
-                    if (text) await submitAssignment(assignmentId, { text });
                     fileInput.value = "";
                     await refreshOwnSubmission();
-                    error.textContent = "";
+                    submissionStatus.textContent = "草稿已儲存。";
+                } catch (submitError) {
+                    error.textContent = submitError.message;
+                } finally {
+                    saveDraftButton.disabled = dueAt <= new Date();
+                }
+            };
+
+            submitButton.onclick = async () => {
+                if (!window.confirm("確定要正式繳交目前的草稿與文字內容嗎？正式繳交後仍可新增下一次繳交。")) return;
+                submitButton.disabled = true;
+                saveDraftButton.disabled = true;
+                error.textContent = "";
+                try {
+                    await saveSubmissionDraft(assignmentId, textInput.value);
+                    for (const file of [...fileInput.files]) await uploadSubmissionFile(assignmentId, file);
+                    fileInput.value = "";
+                    const submission = await submitAssignmentDrafts(assignmentId);
+                    await refreshOwnSubmission();
+                    submissionStatus.textContent = "正式繳交成功：" + new Date(submission.submittedAt).toLocaleString("zh-TW", {
+                        timeZone: "Asia/Taipei"
+                    });
                 } catch (submitError) {
                     error.textContent = submitError.message;
                 } finally {
                     submitButton.disabled = dueAt <= new Date();
+                    saveDraftButton.disabled = dueAt <= new Date();
                 }
             };
         }

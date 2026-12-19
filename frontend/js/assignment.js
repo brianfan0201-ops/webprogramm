@@ -82,7 +82,19 @@ async function submitAssignment(id, data) {
 }
 
 async function uploadSubmissionFile(id, file) {
-    return (await assignmentFileRequest("/" + encodeURIComponent(id) + "/submissions/files", file)).file;
+    return (await assignmentFileRequest("/" + encodeURIComponent(id) + "/submissions/drafts/files", file)).file;
+}
+
+async function saveSubmissionDraft(id, text) {
+    return (await assignmentRequest("/" + encodeURIComponent(id) + "/submissions/drafts/text", "PATCH", { text })).draftText;
+}
+
+async function deleteSubmissionDraftFile(id, fileId) {
+    return assignmentRequest("/" + encodeURIComponent(id) + "/submissions/drafts/files/" + encodeURIComponent(fileId), "DELETE");
+}
+
+async function submitAssignmentDrafts(id) {
+    return (await assignmentRequest("/" + encodeURIComponent(id) + "/submissions/submit", "POST")).submission;
 }
 
 async function getAssignmentSubmissions(id) {

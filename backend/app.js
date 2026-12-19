@@ -66,7 +66,7 @@ function createApp(db, limits = {}) {
     limitRequests(app, limits);
     app.use("/api", (req, res, next) => {
         const assignmentFileUpload = req.method === "POST" &&
-            req.path.match(/^\/assignments\/[^/]+\/(?:attachments|submissions\/files)$/) &&
+            req.path.match(/^\/assignments\/[^/]+\/(?:attachments|submissions\/(?:drafts\/)?files)$/) &&
             req.is("application/octet-stream");
         if (["POST", "PATCH"].includes(req.method) && !req.is("application/json") && !assignmentFileUpload) {
             return res.status(415).json({ success: false, message: "請使用 JSON 格式。" });
