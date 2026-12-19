@@ -74,6 +74,7 @@ async function ensureIndexes(db) {
     await db.collection("loginFailures").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
     await db.collection("sessions").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
     await db.collection("sessions").createIndex({ userId: 1 });
+    await db.collection("grades").createIndex({ assignmentId: 1, studentId: 1 }, { unique: true });
     await db.collection("accountActions").createIndex({ userId: 1, changedAt: -1 });
     await db.collection("enrollmentChanges").createIndex({ studentId: 1, changedAt: -1 });
     await db.collection("enrollmentResults").createIndexes([

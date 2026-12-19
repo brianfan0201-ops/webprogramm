@@ -10,6 +10,7 @@ const { REVIEW_MS, reviewDeadline } = require("./review");
 const { hashPassword, verifyPassword } = require("./password");
 const { createCourseRouter } = require("./courses");
 const { createAssignmentRouter } = require("./assignments");
+const { createGradingRouter } = require("./grading");
 
 const COOKIE = "miniclass_sid";
 const SESSION_MS = 1 * 60 * 60 * 1000;
@@ -326,6 +327,7 @@ function createApp(db, limits = {}) {
 
     app.use("/api/courses", requireUser, createCourseRouter(db));
     app.use("/api/assignments", requireUser, createAssignmentRouter(db));
+    app.use("/api/grading", requireUser, createGradingRouter(db));
 
     app.use("/api", (err, req, res, next) => {
         if (err.status === 400 || err.status === 413) {

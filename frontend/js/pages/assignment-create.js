@@ -42,6 +42,7 @@ async function initializeAssignmentCreatePage() {
                     courseId,
                     title,
                     description,
+                    maxScore: form.elements.maxScore.valueAsNumber,
                     dueAt: dueDate + "T" + dueTime + ":00+08:00"
                 });
             }

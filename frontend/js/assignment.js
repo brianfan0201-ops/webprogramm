@@ -94,7 +94,7 @@ async function deleteSubmissionDraftFile(id, fileId) {
 }
 
 async function submitAssignmentDrafts(id) {
-    return (await assignmentRequest("/" + encodeURIComponent(id) + "/submissions/submit", "POST")).submission;
+    return (await assignmentRequest("/" + encodeURIComponent(id) + "/submissions/submit", "POST", {})).submission;
 }
 
 async function getAssignmentSubmissions(id) {

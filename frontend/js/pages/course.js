@@ -124,6 +124,11 @@ function renderCourse(course, user) {
             "確定要刪除「" + course.name + "」嗎？刪除後無法復原。";
         document.getElementById("view-assignment-link").href =
             "assignment.html?courseId=" + encodeURIComponent(course.id);
+        document.getElementById("grade-course-link").href =
+            "grading.html?courseId=" + encodeURIComponent(course.id);
+    } else {
+        document.getElementById("student-grades-link").href =
+            "grading.html?courseId=" + encodeURIComponent(course.id);
     }
     document.getElementById("student-assignment-section").hidden = user.role !== "student";
 }

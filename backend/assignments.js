@@ -173,12 +173,16 @@ function createAssignmentRouter(db) {
     router.post("/", async (req, res) => {
         if (req.user.role !== "teacher") return fail(res, 403, "只有教師可以發布作業。");
         const { courseId, title, description, dueAt } = req.body || {};
+        const maxScore = req.body?.maxScore === undefined ? 100 : req.body.maxScore;
         if (typeof courseId !== "string" || !courseId) return fail(res, 400, "請指定課程。");
         if (typeof title !== "string" || !title.trim() || title.trim().length > 100) {
             return fail(res, 400, "作業標題為 1 至 100 字。");
         }
         if (typeof description !== "string" || !description.trim() || description.trim().length > 2000) {
             return fail(res, 400, "作業說明為 1 至 2000 字。");
+        }
+        if (!Number.isFinite(maxScore) || maxScore < 0.01 || maxScore > 100000) {
+            return fail(res, 400, "配分須為 0.01 至 100000 分。");
         }
         const deadline = typeof dueAt === "string" ? new Date(dueAt) : null;
         if (!deadline || Number.isNaN(deadline.getTime())) {
@@ -192,6 +196,7 @@ function createAssignmentRouter(db) {
             courseId,
             title: title.trim(),
             description: description.trim(),
+            maxScore,
             dueAt: deadline,
             teacherId: req.user.id,
             teacherName: req.user.name,
