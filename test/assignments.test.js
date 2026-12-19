@@ -177,6 +177,24 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
         {},
         200
     );
+    const firstDraftSubmission = await request(
+        student, "GET", "assignments/" + draftAssignment.id + "/submissions"
+    );
+    assert.equal(firstDraftSubmission.result.submissions[0].text, "草稿文字");
+    assert.equal(firstDraftSubmission.result.submissions[0].draftText, "");
+    assert.equal(firstDraftSubmission.result.submissions[0].files[0].status, "submitted");
+    assert.equal(firstDraftSubmission.result.submissions[0].files[0].filename, "第一次繳交.pdf");
+    await request(
+        student,
+        "DELETE",
+        "assignments/" + draftAssignment.id + "/submissions",
+        undefined,
+        200
+    );
+    const deletedOwnSubmission = await request(
+        student, "GET", "assignments/" + draftAssignment.id + "/submissions"
+    );
+    assert.equal(deletedOwnSubmission.result.submissions.length, 0);
     await upload(
         student,
         "assignments/" + draftAssignment.id + "/submissions/drafts/files",
@@ -218,7 +236,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     assert.equal(teacherDraftSubmissions.result.submissions.length, 2);
     assert.equal(teacherDraftSubmissions.result.submissions[0].studentNumber, "20");
     assert.equal(teacherDraftSubmissions.result.submissions[1].studentNumber, "100");
-    assert.equal(teacherDraftSubmissions.result.submissions[1].files.length, 2);
+    assert.equal(teacherDraftSubmissions.result.submissions[1].files.length, 1);
     assert.equal(
         teacherDraftSubmissions.result.submissions.every(row =>
             row.files.every(file => file.status === "submitted")),
@@ -239,6 +257,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     await request(student, "POST", "assignments/" + expired.result.assignment.id + "/submissions", {
         text: "逾期"
     }, 409);
+    await request(student, "DELETE", "assignments/" + expired.result.assignment.id + "/submissions", undefined, 409);
     await upload(
         student,
         "assignments/" + expired.result.assignment.id + "/submissions/drafts/files",

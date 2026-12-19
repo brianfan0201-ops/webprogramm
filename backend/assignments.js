@@ -315,25 +315,26 @@ function createAssignmentRouter(db) {
         const inputText = typeof req.body?.text === "string" ? req.body.text.trim() : null;
         if (inputText !== null && inputText.length > 5000) return fail(res, 400, "文字內容最多 5000 字。");
         const filter = { assignmentId: assignment.id, studentId: req.user.id };
-        const existing = await submissions.findOne(filter);
         const now = new Date();
-        const draftText = inputText !== null ? inputText : (existing?.draftText || "");
-        const draftFiles = (existing?.files || []).filter(file => file.status === "draft");
-        if (!draftText && !draftFiles.length) {
-            const submittedFiles = (existing?.files || []).filter(file => file.status !== "draft");
-            if (!existing || (!existing.text && !submittedFiles.length)) {
-                return fail(res, 400, "請輸入文字內容或選擇繳交檔案。");
-            }
-            return fail(res, 409, "沒有待提交的草稿，請先儲存草稿。");
-        }
         const submission = await db.client.withSession(session => session.withTransaction(async () => {
             const row = await submissions.findOne(filter, { session });
             if (new Date(assignment.dueAt) <= new Date()) return { deadline: true };
             const current = normalizeSubmission(row, now);
+            const draftText = inputText !== null ? inputText : (current?.draftText || "");
+            const draftIds = (current?.files || [])
+                .filter(file => file.status === "draft")
+                .map(file => file.id);
+            if (!draftText && !draftIds.length) {
+                const submittedFiles = (current?.files || []).filter(file => file.status !== "draft");
+                if (!current || (!current.text && !submittedFiles.length)) {
+                    return { empty: true };
+                }
+                return { noDraft: true };
+            }
             const allFiles = (current?.files || []).map(file => file.status === "draft"
                 ? { ...file, status: "submitted", submittedAt: now, uploadedAt: file.uploadedAt || now }
                 : file);
-            const text = draftText || current?.text || "";
+            const text = draftText;
             if (!text && !allFiles.some(file => file.status === "submitted")) {
                 return { empty: true };
             }
@@ -352,13 +353,11 @@ function createAssignmentRouter(db) {
                     courseId: course.id, studentId: req.user.id
                 }
             }, { upsert: true, session });
-            const draftIds = allFiles
-                .filter(file => file.status === "submitted" && file.submittedAt && file.status !== "draft")
-                .map(file => file.id)
+            const gridDraftIds = draftIds
                 .filter(ObjectId.isValid);
-            if (draftIds.length) {
+            if (gridDraftIds.length) {
                 await db.collection("submissionFiles.files").updateMany(
-                    { _id: { $in: draftIds.map(id => new ObjectId(id)) } },
+                    { _id: { $in: gridDraftIds.map(id => new ObjectId(id)) } },
                     { $set: { "metadata.status": "submitted" } },
                     { session }
                 );
@@ -367,12 +366,49 @@ function createAssignmentRouter(db) {
         }));
         if (submission.deadline) return fail(res, 409, "作業已截止，無法繳交。");
         if (submission.empty) return fail(res, 400, "請輸入文字內容或選擇繳交檔案。");
+        if (submission.noDraft) return fail(res, 409, "沒有待提交的草稿，請先儲存草稿。");
         res.json({ success: true, submission: normalizeSubmission(submission.submission, now) });
     });
 
     router.post("/:id/submissions/submit", async (req, res, next) => {
         req.url = req.url.replace(/\/submit$/, "");
         return router.handle(req, res, next);
+    });
+
+    router.delete("/:id/submissions", async (req, res) => {
+        if (req.user.role !== "student") return fail(res, 403, "只有學生可以刪除自己的繳交紀錄。");
+        const { assignment, course } = await getAccessibleAssignment(req.params.id, req.user);
+        if (!assignment || !course) return fail(res, 404, "找不到作業或你沒有查看權限。");
+        if (new Date(assignment.dueAt) <= new Date()) {
+            return fail(res, 409, "作業已截止，無法刪除繳交紀錄。");
+        }
+        const row = await submissions.findOne({
+            assignmentId: assignment.id,
+            studentId: req.user.id
+        });
+        if (!row) return fail(res, 404, "找不到自己的繳交紀錄。");
+
+        const fileIds = (row.files || [])
+            .map(file => file.id)
+            .filter(ObjectId.isValid)
+            .map(id => new ObjectId(id));
+        await db.client.withSession(session => session.withTransaction(async () => {
+            await submissions.deleteOne({
+                assignmentId: assignment.id,
+                studentId: req.user.id
+            }, { session });
+            if (fileIds.length) {
+                await db.collection("submissionFiles.files").deleteMany(
+                    { _id: { $in: fileIds } },
+                    { session }
+                );
+                await db.collection("submissionFiles.chunks").deleteMany(
+                    { files_id: { $in: fileIds } },
+                    { session }
+                );
+            }
+        }));
+        res.json({ success: true });
     });
 
     router.delete("/:id/submissions/drafts/files/:fileId", async (req, res) => {

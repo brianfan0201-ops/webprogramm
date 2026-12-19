@@ -97,6 +97,10 @@ async function submitAssignmentDrafts(id) {
     return (await assignmentRequest("/" + encodeURIComponent(id) + "/submissions/submit", "POST")).submission;
 }
 
+async function deleteOwnSubmission(id) {
+    return assignmentRequest("/" + encodeURIComponent(id) + "/submissions", "DELETE");
+}
+
 async function getAssignmentSubmissions(id) {
     return (await assignmentRequest("/" + encodeURIComponent(id) + "/submissions")).submissions;
 }

@@ -114,6 +114,7 @@ async function initializeAssignmentSubmitPage() {
                     file.status !== "draft");
                 const draftFiles = (submission?.files || []).filter(file =>
                     file.status === "draft");
+                const deleteSubmissionButton = document.getElementById("delete-own-submission-btn");
 
                 textInput.value = submission?.draftText || "";
                 draftSection.hidden = !draftFiles.length && !submission?.draftText;
@@ -164,6 +165,7 @@ async function initializeAssignmentSubmitPage() {
                     item.append(meta);
                     submittedList.append(item);
                 }
+                deleteSubmissionButton.hidden = !submission?.submittedAt || dueAt <= new Date();
                 submissionStatus.textContent = submission?.submittedAt
                     ? "最近正式繳交：" + new Date(submission.submittedAt).toLocaleString("zh-TW", {
                         timeZone: "Asia/Taipei"
@@ -181,6 +183,23 @@ async function initializeAssignmentSubmitPage() {
                 submissionStatus.textContent += submissionStatus.textContent ? "；" : "";
                 submissionStatus.textContent += "已截止，無法再繳交。";
             }
+
+            document.getElementById("delete-own-submission-btn").onclick = async () => {
+                if (!window.confirm("確定要刪除自己的繳交紀錄與其中的檔案嗎？刪除後可在期限內重新繳交。")) return;
+                const deleteSubmissionButton = document.getElementById("delete-own-submission-btn");
+                deleteSubmissionButton.disabled = true;
+                error.textContent = "";
+                try {
+                    await deleteOwnSubmission(assignmentId);
+                    await refreshOwnSubmission();
+                    previous.hidden = true;
+                    submissionStatus.textContent = "繳交紀錄已刪除，可以重新繳交。";
+                } catch (deleteError) {
+                    error.textContent = deleteError.message;
+                } finally {
+                    deleteSubmissionButton.disabled = false;
+                }
+            };
 
             saveDraftButton.onclick = async () => {
                 saveDraftButton.disabled = true;
