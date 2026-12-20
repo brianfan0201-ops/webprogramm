@@ -460,4 +460,81 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         assert.equal((await request("login", { email, password: temp })).status, 401);
         await signIn(email, replacement);
     });
+
+    await t.test("本機 HTTP 忽略轉送標頭，登入 Cookie 保持可用", async t => {
+        const local = createApp(db, { api: 1 }).listen(0, "127.0.0.1");
+        t.after(() => local.close());
+        await once(local, "listening");
+        const url = "http://127.0.0.1:" + local.address().port + "/api/auth/";
+        const headers = { "X-Forwarded-Proto": "https", "X-Forwarded-For": "192.0.2.1" };
+        const login = await fetch(url + "login", {
+            method: "POST", headers: { ...headers, "Content-Type": "application/json" },
+            body: JSON.stringify({ email: teacher.email, password: credentials.get(teacher.email) })
+        });
+        assert.equal(login.status, 200);
+        assert.equal(login.headers.get("strict-transport-security"), null);
+        assert.doesNotMatch(login.headers.get("set-cookie"), /; Secure/i);
+        const next = await fetch(url + "me", { headers: { "X-Forwarded-For": "192.0.2.2" } });
+        assert.equal(next.status, 429);
+    });
+
+    await t.test("代理模式要求 HTTPS，登入、續期和登出都保留 Secure", async t => {
+        const { serverOptions } = require("../backend/server");
+        const options = serverOptions({ HOST: "0.0.0.0", TRUST_PROXY: "1", NODE_ENV: "production" });
+        const cloud = createApp(db, options).listen(0, "127.0.0.1");
+        t.after(() => cloud.close());
+        await once(cloud, "listening");
+        const url = "http://127.0.0.1:" + cloud.address().port;
+        assert.equal((await fetch(url + "/login.html")).status, 200);
+        const post = (action, body, headers) => fetch(url + "/api/auth/" + action, {
+            method: "POST", headers: { "Content-Type": "application/json", ...headers },
+            body: JSON.stringify(body)
+        });
+        const data = { email: teacher.email, password: credentials.get(teacher.email) };
+        for (const headers of [{}, { "X-Forwarded-Proto": "http" }]) {
+            const blocked = await post("login", data, headers);
+            assert.equal(blocked.status, 403);
+            assert.equal(blocked.headers.get("set-cookie"), null);
+            assert.equal(blocked.headers.get("strict-transport-security"), null);
+        }
+        const headers = { "X-Forwarded-Proto": "https", "X-Forwarded-For": "192.0.2.1" };
+        for (const action of ["login", "renew", "logout"]) {
+            const response = await post(action, action === "login" ? data : {}, headers);
+            assert.equal(response.status, 200);
+            assert.match(response.headers.get("strict-transport-security"), /max-age=\d+/);
+            const cookie = response.headers.get("set-cookie");
+            assert.match(cookie, /; Secure/i);
+            assert.match(cookie, /; HttpOnly/i);
+            assert.match(cookie, /; SameSite=Strict/i);
+            headers.cookie = cookie.split(";")[0];
+        }
+    });
+
+    await t.test("代理模式只採信最近一跳提供的來源 IP，分開計算限額", async t => {
+        const cloud = createApp(db, { trustProxy: true, api: 1 }).listen(0, "127.0.0.1");
+        t.after(() => cloud.close());
+        await once(cloud, "listening");
+        const url = "http://127.0.0.1:" + cloud.address().port + "/api/auth/me";
+        const check = ips => fetch(url, {
+            headers: { "X-Forwarded-Proto": "https", "X-Forwarded-For": ips }
+        });
+        assert.equal((await check("192.0.2.1")).status, 401);
+        assert.equal((await check("192.0.2.2")).status, 401);
+        assert.equal((await check("192.0.2.3, 192.0.2.1")).status, 429);
+    });
+});
+
+test("本機與雲端監聽設定、HTTPS 要求及錯誤設定檢查", () => {
+    const { serverOptions } = require("../backend/server");
+    assert.deepEqual(serverOptions({}), {
+        host: "127.0.0.1", port: 3000, trustProxy: false, requireHttps: false
+    });
+    assert.deepEqual(serverOptions({ HOST: "0.0.0.0", PORT: "10000", TRUST_PROXY: "1" }), {
+        host: "0.0.0.0", port: 10000, trustProxy: true, requireHttps: true
+    });
+    assert.equal(serverOptions({ NODE_ENV: "production" }).requireHttps, true);
+    assert.equal(serverOptions({ HOST: "0.0.0.0" }).requireHttps, true);
+    assert.throws(() => serverOptions({ TRUST_PROXY: "true" }), /TRUST_PROXY/);
+    assert.throws(() => serverOptions({ HOST: "http://localhost" }), /HOST/);
+    assert.throws(() => serverOptions({ PORT: "65536" }), /PORT/);
 });
