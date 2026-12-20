@@ -18,6 +18,65 @@ let canDelete = false;
 let currentCapacity;
 const capacityInput = document.getElementById("edit-capacity");
 
+function courseAssignmentCard(assignment, user, memberCount) {
+    const card = document.createElement("article");
+    card.className = "card assignment-card";
+    card.dataset.assignmentId = assignment.id;
+
+    const title = document.createElement("h4");
+    title.textContent = assignment.title;
+    const deadline = document.createElement("p");
+    deadline.textContent = "截止日期：" + new Date(assignment.dueAt).toLocaleString("zh-TW", {
+        timeZone: "Asia/Taipei"
+    });
+    const status = document.createElement("p");
+    if (user.role === "teacher") {
+        status.textContent = "繳交人數：" + assignment.submittedCount + " / " + memberCount + " 人";
+    } else {
+        status.textContent = "繳交狀態：" + (assignment.submitted
+            ? "已繳交"
+            : new Date(assignment.dueAt) <= new Date() ? "已截止" : "待繳交");
+    }
+
+    const link = document.createElement("a");
+    link.href = "submit.html?id=" + encodeURIComponent(assignment.id);
+    link.textContent = user.role === "teacher" ? "查看繳交" : "查看作業／繳交";
+    card.append(title, deadline, status, link);
+    return card;
+}
+
+function renderCourseAssignments(assignments, user, memberCount) {
+    const teacherList = document.getElementById("teacher-assignment-list");
+    const studentList = document.getElementById("student-assignment-list");
+    teacherList.replaceChildren();
+    studentList.replaceChildren();
+    document.getElementById("teacher-assignments-empty").hidden =
+        user.role !== "teacher" || assignments.length > 0;
+    document.getElementById("student-assignments-empty").hidden =
+        user.role !== "student" || assignments.length > 0;
+    for (const assignment of assignments) {
+        const target = user.role === "teacher" ? teacherList : studentList;
+        target.append(courseAssignmentCard(assignment, user, memberCount));
+    }
+}
+
+async function refreshCourseAssignments(user, course, version) {
+    const error = document.getElementById(user.role === "teacher"
+        ? "teacher-assignment-error"
+        : "student-assignment-error");
+    try {
+        const result = await getCourseAssignments(course.id);
+        if (version !== detailVersion) return;
+        error.textContent = "";
+        renderCourseAssignments(result.assignments, user, result.memberCount);
+    } catch (requestError) {
+        if (version !== detailVersion) return;
+        document.getElementById("teacher-assignment-list").replaceChildren();
+        document.getElementById("student-assignment-list").replaceChildren();
+        error.textContent = requestError.message;
+    }
+}
+
 function renderMembers(students) {
     const list = document.getElementById("member-list");
     list.replaceChildren();
@@ -63,19 +122,15 @@ function renderCourse(course, user) {
         deleteButton.title = canDelete ? "" : "仍有待分發或修課學生，無法刪除課程。名單異動請聯絡管理員。";
         document.getElementById("delete-course-warning").textContent =
             "確定要刪除「" + course.name + "」嗎？刪除後無法復原。";
-        document.getElementById("publish-assignment-link").href =
+        document.getElementById("view-assignment-link").href =
             "assignment.html?courseId=" + encodeURIComponent(course.id);
+        document.getElementById("grade-course-link").href =
+            "grading.html?courseId=" + encodeURIComponent(course.id);
+    } else {
+        document.getElementById("student-grades-link").href =
+            "grading.html?courseId=" + encodeURIComponent(course.id);
     }
-
-    // 保留原本網頁程式設計的作業示例，避免在其他課程顯示同一份作業。
-    document.getElementById("assignment-list").hidden = false;
-    const hasExample = course.id === "course001";
-    for (const card of document.querySelectorAll(".assignment-card")) {
-        card.hidden = !hasExample;
-    }
-    document.getElementById("assignment-integration-note").textContent = hasExample
-        ? "以下為作業示例，作業功能待整合。"
-        : "目前尚無作業，作業功能待整合。";
+    document.getElementById("student-assignment-section").hidden = user.role !== "student";
 }
 
 function showCourseError(message) {
@@ -201,6 +256,7 @@ async function refreshCourse(user) {
         creationOpen = periods.create.open;
         renderCourse(course, user);
         if (user.role === "teacher") await refreshMembers(version);
+        await refreshCourseAssignments(user, course, version);
     } catch (error) {
         if (version === detailVersion) showCourseError(error.message);
     }

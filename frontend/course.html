@@ -6,6 +6,7 @@
     <title>課程詳細資訊 | MiniClass</title>
     <script src="js/auth.js" defer></script>
     <script src="js/courses.js" defer></script>
+    <script src="js/assignment.js" defer></script>
     <script src="js/pages/course.js" defer></script>
     <link rel="stylesheet" href="css/style.css">
 </head>
@@ -113,33 +114,20 @@
 
         <section id="assignment-list" class="section" aria-labelledby="assignments-title">
             <h2 id="assignments-title">課程作業</h2>
-            <p id="assignment-integration-note">作業功能待整合。</p>
-            <p id="assignment-list-error" class="form-error" role="alert"></p>
-            <!-- GET /api/courses/:id/assignments；兩種角色顯示同一份作業的不同資訊。 -->
-            <section class="section" data-role="teacher" hidden aria-labelledby="teacher-assignments-title">
-                <h3 id="teacher-assignments-title">教師專區：作業管理</h3>
-                <a id="publish-assignment-link" class="btn btn-primary" href="assignment.html" data-integration="pending" aria-describedby="assignment-integration-note">發布作業（待整合）</a>
-                <div id="teacher-assignment-list" class="assignment-list">
-                    <article class="card assignment-card" data-assignment-id="assignment001" aria-labelledby="teacher-assignment-title">
-                        <h4 id="teacher-assignment-title">作業一：HTML 語意化頁面</h4>
-                        <p>截止日期：<time datetime="2026-12-20T23:59:00+08:00">2026 年 12 月 20 日 23:59（臺北時間）</time></p>
-                        <p>繳交人數：1 / <span data-field="member-count">0</span> 人（示例）</p>
-                        <a href="assignment.html?id=assignment001" data-integration="pending" aria-describedby="assignment-integration-note">管理作業一（待整合）</a>
-                    </article>
-                </div>
+            <section id="teacher-assignment-section" data-role="teacher" hidden aria-labelledby="teacher-assignments-title">
+                <h3 id="teacher-assignments-title">教師專區：作業狀態</h3>
+                <p id="teacher-assignment-error" class="form-error" role="alert"></p>
+                <a id="view-assignment-link" class="btn btn-primary" href="assignment.html">查看作業狀態</a>
+                <a id="grade-course-link" class="btn btn-secondary" href="grading.html">批改與評分</a>
+                <p id="teacher-assignments-empty" hidden>目前尚未發布作業。</p>
+                <div id="teacher-assignment-list" class="assignment-list"></div>
             </section>
-            <section class="section" data-role="student" hidden aria-labelledby="student-assignments-title">
-                <h3 id="student-assignments-title">學生專區：作業與成績</h3>
-                <p><a href="#course-info">查看課程資訊</a></p>
-                <div id="student-assignment-list" class="assignment-list">
-                    <article class="card assignment-card" data-assignment-id="assignment001" aria-labelledby="student-assignment-title">
-                        <h4 id="student-assignment-title">作業一：HTML 語意化頁面</h4>
-                        <p>截止日期：<time datetime="2026-12-20T23:59:00+08:00">2026 年 12 月 20 日 23:59（臺北時間）</time></p>
-                        <p>繳交狀態：<span data-field="submission-status">已繳交</span></p>
-                        <p>成績：<span data-field="grade">待批改</span></p>
-                        <a href="assignment.html?id=assignment001" data-integration="pending" aria-describedby="assignment-integration-note">查看作業一（待整合）</a>
-                    </article>
-                </div>
+            <section id="student-assignment-section" data-role="student" hidden aria-labelledby="student-assignments-title">
+                <h3 id="student-assignments-title">學生專區：作業與繳交狀態</h3>
+                <p id="student-assignment-error" class="form-error" role="alert"></p>
+                <a id="student-grades-link" class="btn btn-secondary" href="grading.html">查看我的成績</a>
+                <p id="student-assignments-empty" hidden>目前尚未發布作業。</p>
+                <div id="student-assignment-list" class="assignment-list"></div>
             </section>
         </section>
     </main>

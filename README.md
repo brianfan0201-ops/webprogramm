@@ -170,6 +170,20 @@ Express 提供前端頁面與 `/api/auth/register`、`/api/auth/login`、`/api/a
 
 所有課程 API 共用登入 Cookie。未登入回傳 401，身分或時段不符回傳 403，課程不存在或不屬於本人回傳 404，重複選課、額滿、梯次已變更、取消不存在的登記或刪除非空課程回傳 409。課程含 `memberCount`、`pendingCount` 和 `capacity`。
 
+## 批改與成績（成員 C）
+
+批改頁位於 `frontend/grading.html`，由 `grading.html?courseId=<課程 ID>` 開啟。教師可以查看該課程作業、學生繳交內容並儲存分數與回饋；學生只能查看自己課程中的作業與本人分數。批改權限由後端確認授課教師和修課學生，不以頁面隱藏區塊作為權限保護。
+
+成績 API：
+
+| 方法 | 路徑 | 用途 |
+| --- | --- | --- |
+| GET | `/api/grading/teacher/courses/:courseId/assignments` | 授課教師取得作業與學生繳交、已存評分 |
+| PUT | `/api/grading/assignments/:assignmentId/students/:studentId/grade` | 授課教師新增或更新評分，JSON 欄位為 `score`、`feedback` |
+| GET | `/api/grading/student/courses/:courseId/grades` | 修課學生取得該課程作業狀態及自己的成績 |
+
+已與成員 B 的作業功能整合。作業存放於 `assignments`，欄位包含 `id`、`courseId`、`title`、`dueAt` 和 `maxScore`；新作業滿分預設為 100，可在發布作業時設定。學生繳交存放於 `assignmentSubmissions`，以 `assignmentId` 和 `studentId` 對應作業與學生，狀態為 `submitted` 的繳交包含 `text`、`submittedAt` 和 `files`。附件透過受權限檢查的 `/api/assignments/files/:fileId` 下載。評分存入 `grades`，以 `assignmentId` 和 `studentId` 唯一識別，欄位包含 `score`、`feedback`、`gradedBy`、`gradedAt`。
+
 ## 主控端管理開課與選課（GMT+8）
 
 在專案根目錄的另一個終端機執行。兩個時段預設獨立關閉，設定存入 MongoDB 的 `periods`，連到相同資料庫的所有伺服器共用。請限制主控端及資料庫連線憑證的使用者。以下每行為獨立指令。

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>課程作業 | MiniClass</title>
+    <script src="js/auth.js" defer></script>
+    <script src="js/assignment.js" defer></script>
+    <script src="js/pages/assignments.js" defer></script>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/assignment.css">
+</head>
+<body hidden>
+    <a class="skip-link" href="#main-content">跳至主要內容</a>
+    <header class="header">
+        <a class="brand" href="index.html">MiniClass</a>
+        <button id="menu-toggle-btn" class="btn btn-secondary" type="button" disabled>選單（待開放）</button>
+        <p>使用者：<span id="user-name" data-field="user-name">載入中…</span> · 身分：<span id="user-role" data-field="user-role">載入中…</span></p>
+        <button id="account-btn" class="btn btn-secondary" type="button" disabled>個人帳號（待開放）</button>
+        <button id="logout-btn" class="btn btn-secondary" type="button" disabled>登出</button>
+    </header>
+
+    <aside id="sidebar" class="sidebar">
+        <nav aria-label="主要導覽">
+            <ul>
+                <li><a class="nav-link" href="index.html">個人首頁</a></li>
+                <li><a class="nav-link" href="index.html#course-list">我的課程</a></li>
+                <li><a class="nav-link" href="index.html#course-list">返回課程</a></li>
+            </ul>
+        </nav>
+    </aside>
+
+    <main id="main-content" class="main-content assignment-page">
+        <header class="page-header">
+            <a id="assignment-course-link" href="index.html#course-list">返回課程詳細資訊</a>
+            <h1>課程作業</h1>
+            <p>查看作業期限、繳交狀態與學生繳交進度。</p>
+        </header>
+
+        <section class="assignment-toolbar" aria-label="作業操作">
+            <div class="assignment-filter" role="group" aria-label="篩選作業">
+                <button class="btn btn-secondary" type="button" data-assignment-filter="all" aria-pressed="true">全部</button>
+                <button class="btn btn-secondary" type="button" data-assignment-filter="open" aria-pressed="false">未截止</button>
+                <button class="btn btn-secondary" type="button" data-assignment-filter="closed" aria-pressed="false">已截止</button>
+            </div>
+            <a id="publish-assignment-link" class="btn btn-primary" href="assignment-create.html">發布作業</a>
+        </section>
+
+        <div class="assignment-layout">
+            <section class="section" aria-labelledby="assignment-list-title">
+                <h2 id="assignment-list-title" class="section-title">作業列表</h2>
+                <p id="assignment-list-error" class="form-error" role="alert"></p>
+                <p id="assignment-list-empty" hidden>目前尚無作業。</p>
+                <div id="assignment-list" class="assignment-list assignment-list-spaced"></div>
+            </section>
+
+            <aside class="summary-card" aria-label="作業摘要">
+                <h2 class="card-title">作業摘要</h2>
+                <div class="summary-grid">
+                    <div class="summary-item"><strong id="summary-assignment-count">0</strong><span>作業數</span></div>
+                    <div class="summary-item"><strong id="summary-submitted-count">0</strong><span>已繳交</span></div>
+                    <div class="summary-item"><strong id="summary-pending-count">0</strong><span>待繳交</span></div>
+                </div>
+            </aside>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <p>MiniClass · 課程與作業管理平台</p>
+    </footer>
+</body>
+</html>

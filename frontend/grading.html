@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>批改與成績 | MiniClass</title>
+    <script src="js/auth.js" defer></script>
+    <script src="grading.js" defer></script>
+    <script src="js/pages/grading.js" defer></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body hidden>
+    <a class="skip-link" href="#main-content">跳至主要內容</a>
+    <header class="header">
+        <a class="brand" href="index.html">MiniClass</a>
+        <button id="menu-toggle-btn" class="btn btn-secondary" type="button" aria-label="開啟手機版選單（待開放）" aria-controls="sidebar" disabled>選單（待開放）</button>
+        <p>使用者：<span id="user-name" data-field="user-name">載入中…</span> · 身分：<span id="user-role" data-field="user-role">載入中…</span></p>
+        <button id="account-btn" class="btn btn-secondary" type="button" disabled>個人帳號（待開放）</button>
+        <button id="logout-btn" class="btn btn-secondary" type="button" disabled>登出</button>
+    </header>
+    <aside id="sidebar" class="sidebar">
+        <nav aria-label="主要導覽">
+            <ul>
+                <li><a class="nav-link" href="index.html">個人首頁</a></li>
+                <li><a class="nav-link" href="index.html#course-list">我的課程</a></li>
+            </ul>
+        </nav>
+    </aside>
+    <main id="main-content" class="main-content">
+        <header class="page-header">
+            <a id="back-to-course" href="index.html#course-list">返回課程</a>
+            <h1 id="grading-title">批改與成績</h1>
+            <p id="grading-error" class="form-error" role="alert"></p>
+            <p id="grading-status" role="status" aria-live="polite"></p>
+        </header>
+        <section id="teacher-grading" class="section" data-role="teacher" hidden aria-labelledby="teacher-grading-title">
+            <h2 id="teacher-grading-title">教師批改區</h2>
+            <div class="form-group">
+                <label class="form-label" for="assignment-select">選擇作業</label>
+                <select id="assignment-select" class="form-control"></select>
+            </div>
+            <p id="teacher-empty" class="empty-state" hidden></p>
+            <div id="submission-list" class="assignment-list"></div>
+        </section>
+        <section class="section" data-role="student" hidden aria-labelledby="student-grading-title">
+            <h2 id="student-grading-title">我的作業成績</h2>
+            <p id="student-empty" class="empty-state" hidden>目前沒有作業成績資料。</p>
+            <div id="student-grade-list" class="assignment-list"></div>
+        </section>
+    </main>
+    <footer class="footer"><p>MiniClass · 課程與作業管理平台</p></footer>
+</body>
+</html>

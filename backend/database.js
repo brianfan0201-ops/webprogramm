@@ -74,6 +74,7 @@ async function ensureIndexes(db) {
     await db.collection("loginFailures").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
     await db.collection("sessions").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
     await db.collection("sessions").createIndex({ userId: 1 });
+    await db.collection("grades").createIndex({ assignmentId: 1, studentId: 1 }, { unique: true });
     await db.collection("accountActions").createIndex({ userId: 1, changedAt: -1 });
     await db.collection("enrollmentChanges").createIndex({ studentId: 1, changedAt: -1 });
     await db.collection("enrollmentResults").createIndexes([
@@ -90,6 +91,18 @@ async function ensureIndexes(db) {
         { key: { teacherId: 1 } },
         { key: { studentIds: 1 } }
     ]);
+    await db.collection("assignments").createIndex({ id: 1 }, { unique: true });
+    await db.collection("assignments").createIndex({ courseId: 1, dueAt: 1 });
+    await db.collection("assignmentSubmissions").createIndex(
+        { assignmentId: 1, studentId: 1 }, { unique: true }
+    );
+    await db.collection("assignmentSubmissions").createIndex(
+        { assignmentId: 1, status: 1, submittedAt: -1 }
+    );
+    await db.collection("assignmentSubmissions").createIndex(
+        { studentId: 1, assignmentId: 1, updatedAt: -1 }
+    );
+    await db.collection("assignmentSubmissions").createIndex({ courseId: 1, submittedAt: -1 });
 }
 
 // 驅動程式的完整錯誤可能含有連線資訊，終端機只顯示排查提示。
