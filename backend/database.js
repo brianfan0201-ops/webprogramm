@@ -1,6 +1,6 @@
 "use strict";
 
-const { MongoClient } = require("mongodb");
+const { MongoClient, ObjectId } = require("mongodb");
 const dns = require("node:dns");
 const { isIPv4 } = require("node:net");
 const { execFile } = require("node:child_process");
@@ -93,9 +93,100 @@ async function ensureIndexes(db) {
     ]);
     await db.collection("assignments").createIndex({ id: 1 }, { unique: true });
     await db.collection("assignments").createIndex({ courseId: 1, dueAt: 1 });
-    await db.collection("assignmentSubmissions").createIndex(
+    const submissionCollection = db.collection("assignmentSubmissions");
+    await submissionCollection.createIndex({ assignmentId: 1, submittedAt: -1 });
+    const indexes = await submissionCollection.indexes();
+    const legacyUniqueIndex = indexes.find(index =>
+        index.unique && index.key.assignmentId === 1 && index.key.studentId === 1 &&
+        Object.keys(index.key).length === 2
+    );
+    if (legacyUniqueIndex) await submissionCollection.dropIndex(legacyUniqueIndex.name);
+    const requestIdIndex = indexes.find(index =>
+        index.unique && index.key.requestId === 1 && Object.keys(index.key).length === 1
+    );
+    if (requestIdIndex) await submissionCollection.dropIndex(requestIdIndex.name);
+    await submissionCollection.createIndex({ submissionId: 1 }, { unique: true, sparse: true });
+    await submissionCollection.createIndex(
+        { assignmentId: 1, studentId: 1, requestId: 1 }, { unique: true, sparse: true }
+    );
+    await db.collection("assignmentDrafts").createIndexes([
+        { key: { draftId: 1 }, unique: true },
+        {
+            key: { assignmentId: 1, studentId: 1 },
+            unique: true,
+            partialFilterExpression: { status: "draft" }
+        }
+    ]);
+    await db.collection("assignmentPendingSubmissions").createIndex(
         { assignmentId: 1, studentId: 1 }, { unique: true }
     );
+    const draftCollection = db.collection("assignmentDrafts");
+    const legacyRows = await submissionCollection.find({
+        submissionId: { $exists: false }
+    }).toArray();
+    for (const row of legacyRows) {
+        const files = row.files || [];
+        const draftFiles = files.filter(file => file.status === "draft");
+        const formalFiles = files
+            .filter(file => file.status !== "draft")
+            .map(file => ({ ...file, status: "submitted" }));
+        const hasFormalSubmission = row.status === "submitted" ||
+            !!row.submittedAt || !!row.text || formalFiles.length > 0;
+        const draftText = row.draftText || (!hasFormalSubmission ? row.text : "") || "";
+        const hasDraft = !!draftText || draftFiles.length > 0;
+        const draftId = "draft-legacy-" + row._id.toString();
+
+        if (hasDraft) {
+            const draft = {
+                draftId,
+                assignmentId: row.assignmentId,
+                courseId: row.courseId,
+                studentId: row.studentId,
+                studentName: row.studentName,
+                status: "draft",
+                text: draftText,
+                files: draftFiles.map(file => ({ ...file, status: "draft", draftId })),
+                createdAt: row.createdAt || row.updatedAt || new Date(),
+                updatedAt: row.updatedAt || new Date()
+            };
+            await draftCollection.updateOne(
+                { draftId },
+                { $setOnInsert: draft },
+                { upsert: true }
+            );
+        }
+
+        if (!hasFormalSubmission) {
+            await submissionCollection.deleteOne({ _id: row._id });
+            continue;
+        }
+
+        const submissionId = row.id || "submission-legacy-" + row._id.toString();
+        await submissionCollection.updateOne(
+            { _id: row._id },
+            {
+                $set: {
+                    id: submissionId,
+                    submissionId,
+                    draftId: null,
+                    draftSnapshot: null,
+                    files: formalFiles,
+                    status: "submitted"
+                },
+                $unset: { draftText: "" }
+            }
+        );
+        if (draftFiles.length) {
+            const draftFileIds = draftFiles.map(file => file.id)
+                .filter(ObjectId.isValid).map(id => new ObjectId(id));
+            if (draftFileIds.length) {
+                await db.collection("submissionFiles.files").updateMany(
+                    { _id: { $in: draftFileIds } },
+                    { $set: { "metadata.draftId": draftId } }
+                );
+            }
+        }
+    }
     await db.collection("assignmentSubmissions").createIndex(
         { assignmentId: 1, status: 1, submittedAt: -1 }
     );

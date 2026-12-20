@@ -85,6 +85,14 @@ async function uploadSubmissionFile(id, file) {
     return (await assignmentFileRequest("/" + encodeURIComponent(id) + "/submissions/drafts/files", file)).file;
 }
 
+async function uploadFormalSubmissionFile(id, file) {
+    return (await assignmentFileRequest("/" + encodeURIComponent(id) + "/submissions/formal/files", file)).file;
+}
+
+async function saveFormalSubmissionDraft(id, text) {
+    return assignmentRequest("/" + encodeURIComponent(id) + "/submissions/formal/draft", "PATCH", { text });
+}
+
 async function saveSubmissionDraft(id, text) {
     return (await assignmentRequest("/" + encodeURIComponent(id) + "/submissions/drafts/text", "PATCH", { text })).draftText;
 }
@@ -93,14 +101,34 @@ async function deleteSubmissionDraftFile(id, fileId) {
     return assignmentRequest("/" + encodeURIComponent(id) + "/submissions/drafts/files/" + encodeURIComponent(fileId), "DELETE");
 }
 
-async function submitAssignmentDrafts(id) {
-    return (await assignmentRequest("/" + encodeURIComponent(id) + "/submissions/submit", "POST", {})).submission;
+async function deletePendingSubmissionFile(id, fileId) {
+    return assignmentRequest("/" + encodeURIComponent(id) + "/submissions/formal/files/" + encodeURIComponent(fileId), "DELETE");
+}
+
+async function submitAssignmentDrafts(id, data = {}) {
+    return (await assignmentRequest("/" + encodeURIComponent(id) + "/submissions/submit", "POST", data)).submission;
+}
+
+async function deleteOwnSubmission(id, submissionId) {
+    return assignmentRequest("/" + encodeURIComponent(id) + "/submissions/" + encodeURIComponent(submissionId), "DELETE");
 }
 
 async function getAssignmentSubmissions(id) {
-    return (await assignmentRequest("/" + encodeURIComponent(id) + "/submissions")).submissions;
+    return assignmentRequest("/" + encodeURIComponent(id) + "/submissions");
+}
+
+async function getTeacherStudentSubmissions(assignmentId, studentId) {
+    return assignmentRequest(
+        "/" + encodeURIComponent(assignmentId) + "/submissions/students/" + encodeURIComponent(studentId)
+    );
 }
 
 function assignmentFileUrl(file) {
     return "/api/assignments/files/" + encodeURIComponent(file.id);
+}
+
+function assignmentFilePreviewUrl(file) {
+    const type = file.contentType || "";
+    const canPreview = type === "application/pdf" || type.startsWith("image/");
+    return assignmentFileUrl(file) + (canPreview ? "?preview=1" : "");
 }

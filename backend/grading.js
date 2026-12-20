@@ -39,7 +39,8 @@ function createGradingRouter(db) {
         const rows = await assignments.find({ courseId: course.id }).sort({ createdAt: 1, id: 1 }).toArray();
         const assignmentIds = rows.map(row => row.id);
         const [submitted, savedGrades] = assignmentIds.length ? await Promise.all([
-            submissions.find({ assignmentId: { $in: assignmentIds }, status: { $ne: "draft" } }).toArray(),
+            submissions.find({ assignmentId: { $in: assignmentIds }, status: "submitted" })
+                .sort({ submittedAt: -1, _id: -1 }).toArray(),
             grades.find({ assignmentId: { $in: assignmentIds } }).toArray()
         ]) : [[], []];
         const studentIds = [...new Set(submitted.map(row => row.studentId).filter(Boolean))];
@@ -48,24 +49,46 @@ function createGradingRouter(db) {
         }).toArray() : [];
         const studentMap = new Map(students.map(student => [student.id, student]));
         const gradeMap = new Map(savedGrades.map(grade => [`${grade.assignmentId}:${grade.studentId}`, grade]));
-        const byAssignment = new Map(rows.map(row => [row.id, []]));
+        const groupedSubmissions = new Map();
+        const assignmentIdSet = new Set(assignmentIds);
 
         for (const submission of submitted) {
             const student = studentMap.get(submission.studentId);
-            if (!student || !byAssignment.has(submission.assignmentId)) continue;
-            const grade = gradeMap.get(`${submission.assignmentId}:${submission.studentId}`);
-            byAssignment.get(submission.assignmentId).push({
-                student,
-                submission: {
-                    id: submission.id,
-                    submittedAt: submission.submittedAt || submission.createdAt || null,
-                    text: submission.text || "",
-                    files: (submission.files || []).filter(file => file.status !== "draft").map(file => ({
-                        id: file.id,
-                        filename: file.filename
-                    }))
-                },
-                grade: grade ? { score: grade.score, feedback: grade.feedback || "", gradedAt: grade.gradedAt } : null
+            if (!student || !assignmentIdSet.has(submission.assignmentId)) continue;
+            const key = `${submission.assignmentId}:${submission.studentId}`;
+            let group = groupedSubmissions.get(key);
+            if (!group) {
+                const grade = gradeMap.get(key);
+                group = {
+                    assignmentId: submission.assignmentId,
+                    student,
+                    submissions: [],
+                    grade: grade ? {
+                        score: grade.score,
+                        feedback: grade.feedback || "",
+                        gradedAt: grade.gradedAt
+                    } : null
+                };
+                groupedSubmissions.set(key, group);
+            }
+            group.submissions.push({
+                id: submission.submissionId || submission.id,
+                submittedAt: submission.submittedAt || submission.createdAt || null,
+                text: submission.text || "",
+                files: (submission.files || []).filter(file => file.status !== "draft").map(file => ({
+                    id: file.id,
+                    filename: file.filename
+                }))
+            });
+        }
+
+        const byAssignment = new Map(rows.map(row => [row.id, []]));
+        for (const group of groupedSubmissions.values()) {
+            byAssignment.get(group.assignmentId).push({
+                student: group.student,
+                submission: group.submissions[0],
+                submissions: group.submissions,
+                grade: group.grade
             });
         }
 
@@ -130,10 +153,15 @@ function createGradingRouter(db) {
         const [mine, savedGrades] = ids.length ? await Promise.all([
             submissions.find({
                 assignmentId: { $in: ids }, studentId: req.user.id, status: { $ne: "draft" }
-            }).toArray(),
+            }).sort({ submittedAt: -1, _id: -1 }).toArray(),
             grades.find({ assignmentId: { $in: ids }, studentId: req.user.id }).toArray()
         ]) : [[], []];
-        const submissionMap = new Map(mine.map(row => [row.assignmentId, row]));
+        const submissionMap = new Map();
+        for (const submission of mine) {
+            if (!submissionMap.has(submission.assignmentId)) {
+                submissionMap.set(submission.assignmentId, submission);
+            }
+        }
         const gradeMap = new Map(savedGrades.map(row => [row.assignmentId, row]));
 
         res.json({

@@ -2,8 +2,13 @@
 
 function makeAssignmentFileLink(file) {
     const link = document.createElement("a");
-    link.href = assignmentFileUrl(file);
+    link.href = assignmentFilePreviewUrl(file);
     link.textContent = file.filename;
+    if (link.href.includes("preview=1")) {
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.title = "在新分頁預覽";
+    }
     return link;
 }
 
@@ -18,47 +23,123 @@ function renderFileLinks(list, files, emptyMessage) {
     if (emptyMessage) emptyMessage.hidden = !!files?.length;
 }
 
-function renderTeacherSubmissions(rows) {
+function teacherStudentDetailUrl(assignmentId, studentId) {
+    return "submit.html?id=" + encodeURIComponent(assignmentId) +
+        "&studentId=" + encodeURIComponent(studentId);
+}
+
+function renderTeacherSubmissions(students, assignmentId) {
     const body = document.getElementById("teacher-submission-list");
     body.replaceChildren();
-    document.getElementById("teacher-submissions-empty").hidden = rows.length > 0;
-    document.querySelector(".table-wrap").hidden = rows.length === 0;
-    for (const submission of rows) {
+    document.getElementById("teacher-submissions-empty").hidden = students.length > 0;
+    document.querySelector("#teacher-submissions .table-wrap").hidden = students.length === 0;
+    for (const student of students) {
         const row = document.createElement("tr");
         const number = document.createElement("td");
-        number.textContent = submission.studentNumber || "—";
+        number.textContent = student.studentNumber || "—";
         const name = document.createElement("td");
-        name.textContent = submission.studentName;
+        const detailUrl = teacherStudentDetailUrl(assignmentId, student.id);
+        const nameLink = document.createElement("a");
+        nameLink.href = detailUrl;
+        nameLink.textContent = student.name;
+        name.append(nameLink);
+        const status = document.createElement("td");
+        status.textContent = student.submitted ? "已繳交" : "未繳交";
         const time = document.createElement("td");
-        time.textContent = new Date(submission.submittedAt).toLocaleString("zh-TW", {
-            timeZone: "Asia/Taipei"
-        });
-        const files = document.createElement("td");
-        const list = document.createElement("ul");
-        list.className = "attachment-list";
-        for (const file of submission.files || []) {
-            const item = document.createElement("li");
-            item.append(makeAssignmentFileLink(file));
-            const uploaded = document.createElement("small");
-            uploaded.textContent = " " + (file.uploadedAt
-                ? "上傳：" + new Date(file.uploadedAt).toLocaleString("zh-TW", { timeZone: "Asia/Taipei" })
-                : "已繳交");
-            item.append(uploaded);
-            list.append(item);
-        }
-        files.append(list);
-        if (submission.text) {
-            const text = document.createElement("details");
-            const summary = document.createElement("summary");
-            summary.textContent = "查看文字內容";
-            const content = document.createElement("p");
-            content.textContent = submission.text;
-            text.append(summary, content);
-            files.append(text);
-        }
-        row.append(number, name, time, files);
+        time.textContent = student.submittedAt
+            ? new Date(student.submittedAt).toLocaleString("zh-TW", { timeZone: "Asia/Taipei" })
+            : "尚無正式繳交紀錄";
+        const attempts = document.createElement("td");
+        attempts.textContent = String(student.submissionCount || 0);
+        const action = document.createElement("td");
+        const detailLink = document.createElement("a");
+        detailLink.href = detailUrl;
+        detailLink.textContent = "查看作業";
+        action.append(detailLink);
+        row.append(number, name, status, time, attempts, action);
         body.append(row);
     }
+}
+
+function renderTeacherStudentHistory(result) {
+    const heading = document.getElementById("teacher-student-detail-title");
+    const empty = document.getElementById("teacher-student-detail-empty");
+    const history = document.getElementById("teacher-student-history");
+    const student = result.student;
+    const studentLabel = student.studentNumber
+        ? student.name + "（" + student.studentNumber + "）"
+        : student.name;
+    heading.textContent = studentLabel + "－" + result.assignment.title + "（" +
+        result.submissionCount + " 次正式繳交）";
+    empty.hidden = result.submissions.length > 0;
+    empty.textContent = "尚無正式繳交紀錄；已儲存草稿不列入正式提交。";
+    history.replaceChildren();
+    for (const submission of result.submissions) {
+        const record = document.createElement("article");
+        record.className = "submission-history-record";
+        const title = document.createElement("h3");
+        title.textContent = "第 " + submission.attemptNumber + " 次正式繳交";
+        const time = document.createElement("p");
+        time.textContent = "正式繳交時間：" + new Date(submission.submittedAt).toLocaleString(
+            "zh-TW", { timeZone: "Asia/Taipei" }
+        );
+        record.append(title, time);
+        appendSubmissionContent(record, "正式繳交內容", submission.text, submission.files || []);
+        if (submission.draftSnapshot) {
+            appendSubmissionContent(
+                record,
+                "關聯草稿（非正式提交）",
+                submission.draftSnapshot.text,
+                submission.draftSnapshot.files || []
+            );
+        }
+        history.append(record);
+    }
+}
+
+function renderTeacherPendingStudents(students) {
+    const section = document.getElementById("teacher-pending-students");
+    const heading = document.getElementById("teacher-pending-students-title");
+    const empty = document.getElementById("teacher-pending-students-empty");
+    const list = document.getElementById("teacher-pending-students-list");
+    section.hidden = false;
+    heading.textContent = "未繳交學生（" + students.length + "）";
+    empty.hidden = students.length > 0;
+    list.hidden = students.length === 0;
+    list.replaceChildren();
+    for (const student of students) {
+        const item = document.createElement("li");
+        item.className = "attachment-item";
+        item.textContent = student.studentNumber
+            ? student.studentNumber + " · " + student.name
+            : student.name;
+        list.append(item);
+    }
+}
+
+function appendSubmissionContent(container, title, text, files) {
+    const section = document.createElement("section");
+    const heading = document.createElement("h4");
+    heading.textContent = title;
+    const description = document.createElement("p");
+    description.textContent = text || "未附說明。";
+    const list = document.createElement("ul");
+    list.className = "attachment-list";
+    for (const file of files) {
+        const item = document.createElement("li");
+        item.className = "attachment-item";
+        item.append(makeAssignmentFileLink(file));
+        if (file.uploadedAt) {
+            const uploaded = document.createElement("small");
+            uploaded.textContent = " 上傳：" + new Date(file.uploadedAt).toLocaleString("zh-TW", {
+                timeZone: "Asia/Taipei"
+            });
+            item.append(uploaded);
+        }
+        list.append(item);
+    }
+    section.append(heading, description, list);
+    container.append(section);
 }
 
 async function initializeAssignmentSubmitPage() {
@@ -70,9 +151,16 @@ async function initializeAssignmentSubmitPage() {
     logoutButton.onclick = logout;
 
     const assignmentId = new URLSearchParams(window.location.search).get("id");
+    const studentId = new URLSearchParams(window.location.search).get("studentId");
     const error = document.getElementById("submission-error");
+    const teacherError = document.getElementById("teacher-view-error");
     if (!assignmentId) {
-        error.textContent = "缺少作業 ID。";
+        if (user.role === "teacher") {
+            teacherError.textContent = "缺少作業 ID。";
+            teacherError.hidden = false;
+        } else {
+            error.textContent = "缺少作業 ID。";
+        }
         document.body.hidden = false;
         return;
     }
@@ -96,29 +184,59 @@ async function initializeAssignmentSubmitPage() {
 
         if (user.role === "teacher") {
             document.getElementById("student-submission-panel").hidden = true;
-            document.getElementById("teacher-submissions").hidden = false;
-            renderTeacherSubmissions(await getAssignmentSubmissions(assignmentId));
+            if (studentId) {
+                document.getElementById("teacher-submissions").hidden = true;
+                document.getElementById("teacher-student-detail").hidden = false;
+                document.getElementById("teacher-student-back-link").href =
+                    "submit.html?id=" + encodeURIComponent(assignmentId);
+                const result = await getTeacherStudentSubmissions(assignmentId, studentId);
+                renderTeacherStudentHistory(result);
+            } else {
+                document.getElementById("teacher-submissions").hidden = false;
+                const result = await getAssignmentSubmissions(assignmentId);
+                renderTeacherSubmissions(result.students || [], assignmentId);
+                renderTeacherPendingStudents(result.notSubmitted || []);
+            }
         } else {
             const form = document.getElementById("submission-form");
             const submissionStatus = document.getElementById("submission-status");
             const previous = document.getElementById("previous-submission");
             const draftSection = document.getElementById("draft-submission");
-            const textInput = form.elements.submissionText;
+            const textInput = form.elements.draftText;
             const fileInput = form.elements.submissionFile;
+            const formalTextInput = form.elements.formalSubmissionText;
+            const formalFileInput = form.elements.formalSubmissionFile;
             const saveDraftButton = document.getElementById("save-draft-btn");
             const submitButton = document.getElementById("submit-assignment-btn");
+            let stagedFormalFiles = new Map();
+            let pendingFormalFileIds = [];
+            let requestId = null;
+            let loadedFormalDraft = false;
+
+            formalFileInput.addEventListener("change", () => {
+                stagedFormalFiles = new Map();
+                requestId = null;
+            });
+            formalTextInput.addEventListener("input", () => {
+                requestId = null;
+            });
 
             async function refreshOwnSubmission() {
-                const [submission] = await getAssignmentSubmissions(assignmentId);
-                const submittedFiles = (submission?.files || []).filter(file =>
-                    file.status !== "draft");
-                const draftFiles = (submission?.files || []).filter(file =>
-                    file.status === "draft");
+                const result = await getAssignmentSubmissions(assignmentId);
+                const submissions = result.submissions || [];
+                const draft = result.draft;
+                const draftFiles = draft?.files || [];
+                const pendingFormalFiles = result.pendingFiles || [];
+                pendingFormalFileIds = pendingFormalFiles.map(file => file.id);
+                if (!loadedFormalDraft) {
+                    formalTextInput.value = result.formalDraft?.text || "";
+                    loadedFormalDraft = true;
+                }
 
-                textInput.value = submission?.draftText || "";
-                draftSection.hidden = !draftFiles.length && !submission?.draftText;
+                textInput.value = draft?.text || "";
+                draftSection.hidden = !draftFiles.length && !draft?.text;
                 document.getElementById("draft-submission-text").textContent =
-                    submission?.draftText || "未附草稿文字內容。";
+                    draft?.text || "未附草稿文字內容。";
                 const draftList = document.getElementById("draft-submission-files");
                 draftList.replaceChildren();
                 for (const file of draftFiles) {
@@ -148,32 +266,84 @@ async function initializeAssignmentSubmitPage() {
                     draftList.append(item);
                 }
 
-                previous.hidden = !submittedFiles.length && !submission?.text;
-                document.getElementById("previous-submission-text").textContent =
-                    submission?.text || "未附文字內容。";
-                const submittedList = document.getElementById("submission-files");
-                submittedList.replaceChildren();
-                for (const file of submittedFiles) {
+                const pendingFileSection = document.getElementById("pending-formal-files");
+                const pendingFileList = document.getElementById("pending-formal-file-list");
+                pendingFileSection.hidden = pendingFormalFiles.length === 0;
+                pendingFileList.replaceChildren();
+                for (const file of pendingFormalFiles) {
                     const item = document.createElement("li");
                     item.className = "attachment-item";
                     item.append(makeAssignmentFileLink(file));
-                    const meta = document.createElement("span");
-                    meta.textContent = "已繳交；" + (file.submittedAt
-                        ? new Date(file.submittedAt).toLocaleString("zh-TW", { timeZone: "Asia/Taipei" })
-                        : "已繳交");
-                    item.append(meta);
-                    submittedList.append(item);
+                    const remove = document.createElement("button");
+                    remove.type = "button";
+                    remove.className = "btn btn-danger";
+                    remove.textContent = "移除正式附件";
+                    remove.disabled = dueAt <= new Date();
+                    remove.onclick = async () => {
+                        remove.disabled = true;
+                        error.textContent = "";
+                        try {
+                            await deletePendingSubmissionFile(assignmentId, file.id);
+                            await refreshOwnSubmission();
+                        } catch (deleteError) {
+                            error.textContent = deleteError.message;
+                            remove.disabled = false;
+                        }
+                    };
+                    item.append(remove);
+                    pendingFileList.append(item);
                 }
-                submissionStatus.textContent = submission?.submittedAt
-                    ? "最近正式繳交：" + new Date(submission.submittedAt).toLocaleString("zh-TW", {
+
+                const submissionsList = document.getElementById("previous-submissions-list");
+                submissionsList.replaceChildren();
+                for (const submission of submissions) {
+                    const record = document.createElement("article");
+                    const submittedAt = document.createElement("p");
+                    submittedAt.textContent = "正式繳交時間：" + new Date(submission.submittedAt).toLocaleString(
+                        "zh-TW", { timeZone: "Asia/Taipei" }
+                    );
+                    record.append(submittedAt);
+                    appendSubmissionContent(record, "正式繳交", submission.text, submission.files || []);
+                    if (submission.draftSnapshot) {
+                        appendSubmissionContent(
+                            record,
+                            "該次提交關聯的草稿",
+                            submission.draftSnapshot.text,
+                            submission.draftSnapshot.files || []
+                        );
+                    }
+                    const deleteButton = document.createElement("button");
+                    deleteButton.type = "button";
+                    deleteButton.className = "btn btn-danger";
+                    deleteButton.textContent = "刪除此筆繳交紀錄";
+                    deleteButton.hidden = dueAt <= new Date();
+                    deleteButton.onclick = async () => {
+                        if (!window.confirm("確定要刪除此筆正式繳交紀錄嗎？")) return;
+                        deleteButton.disabled = true;
+                        error.textContent = "";
+                        try {
+                            await deleteOwnSubmission(assignmentId, submission.submissionId);
+                            await refreshOwnSubmission();
+                        } catch (deleteError) {
+                            error.textContent = deleteError.message;
+                            deleteButton.disabled = false;
+                        }
+                    };
+                    record.append(deleteButton);
+                    submissionsList.append(record);
+                }
+                previous.hidden = submissions.length === 0;
+                submissionStatus.textContent = submissions[0]?.submittedAt
+                    ? "最近正式繳交：" + new Date(submissions[0].submittedAt).toLocaleString("zh-TW", {
                         timeZone: "Asia/Taipei"
                     })
-                    : draftFiles.length || submission?.draftText ? "草稿已儲存。" : "";
+                    : draftFiles.length || draft?.text ? "草稿已儲存。" : "";
             }
 
             await refreshOwnSubmission();
             if (dueAt <= new Date()) {
-                textInput.disabled = fileInput.disabled = submitButton.disabled = true;
+                textInput.disabled = fileInput.disabled = formalTextInput.disabled =
+                    formalFileInput.disabled = submitButton.disabled = true;
                 saveDraftButton.disabled = true;
                 document.querySelectorAll("#draft-submission-files button").forEach(button => {
                     button.disabled = true;
@@ -200,15 +370,29 @@ async function initializeAssignmentSubmitPage() {
             };
 
             submitButton.onclick = async () => {
-                if (!window.confirm("確定要正式繳交目前的草稿與文字內容嗎？正式繳交後仍可新增下一次繳交。")) return;
+                if (!window.confirm("確定要正式繳交目前的正式內容，並關聯目前已儲存的草稿嗎？")) return;
                 submitButton.disabled = true;
                 saveDraftButton.disabled = true;
                 error.textContent = "";
                 try {
-                    await saveSubmissionDraft(assignmentId, textInput.value);
-                    for (const file of [...fileInput.files]) await uploadSubmissionFile(assignmentId, file);
-                    fileInput.value = "";
-                    const submission = await submitAssignmentDrafts(assignmentId);
+                    if (!requestId) requestId = crypto.randomUUID();
+                    await saveFormalSubmissionDraft(assignmentId, formalTextInput.value);
+                    for (const file of [...formalFileInput.files]) {
+                        if (!stagedFormalFiles.has(file)) {
+                            const uploaded = await uploadFormalSubmissionFile(assignmentId, file);
+                            stagedFormalFiles.set(file, uploaded.id);
+                        }
+                    }
+                    const submission = await submitAssignmentDrafts(assignmentId, {
+                        text: formalTextInput.value,
+                        fileIds: [...new Set([...pendingFormalFileIds, ...stagedFormalFiles.values()])],
+                        requestId
+                    });
+                    formalTextInput.value = "";
+                    formalFileInput.value = "";
+                    stagedFormalFiles = new Map();
+                    pendingFormalFileIds = [];
+                    requestId = null;
                     await refreshOwnSubmission();
                     submissionStatus.textContent = "正式繳交成功：" + new Date(submission.submittedAt).toLocaleString("zh-TW", {
                         timeZone: "Asia/Taipei"
@@ -222,7 +406,12 @@ async function initializeAssignmentSubmitPage() {
             };
         }
     } catch (loadError) {
-        error.textContent = loadError.message;
+        if (user.role === "teacher") {
+            teacherError.textContent = loadError.message;
+            teacherError.hidden = false;
+        } else {
+            error.textContent = loadError.message;
+        }
     }
     document.body.hidden = false;
 }

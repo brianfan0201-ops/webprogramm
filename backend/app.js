@@ -67,13 +67,17 @@ function createApp(db, limits = {}) {
     limitRequests(app, limits);
     app.use("/api", (req, res, next) => {
         const assignmentFileUpload = req.method === "POST" &&
-            req.path.match(/^\/assignments\/[^/]+\/(?:attachments|submissions\/(?:drafts\/)?files)$/) &&
+            req.path.match(/^\/assignments\/[^/]+\/(?:attachments|submissions\/(?:files|drafts\/files|formal\/files))$/) &&
             req.is("application/octet-stream");
-        if (["POST", "PATCH"].includes(req.method) && !req.is("application/json") && !assignmentFileUpload) {
+        const emptyAssignmentSubmit = req.method === "POST" &&
+            req.path.match(/^\/assignments\/[^/]+\/submissions(?:\/submit)?$/) &&
+            !req.headers["content-type"];
+        if (["POST", "PATCH"].includes(req.method) && !req.is("application/json") &&
+            !assignmentFileUpload && !emptyAssignmentSubmit) {
             return res.status(415).json({ success: false, message: "請使用 JSON 格式。" });
         }
         next();
-    }, express.json({ limit: "8kb" }));
+    }, express.json({ limit: "32kb" }));
 
     app.post("/api/auth/register", async (req, res) => {
         const { name, email, password, confirmPassword, role, staffNumber, studentNumber } = req.body || {};
