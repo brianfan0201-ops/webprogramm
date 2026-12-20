@@ -257,6 +257,36 @@ function createAssignmentRouter(db) {
         res.status(201).json({ success: true, assignment });
     });
 
+    router.patch("/:id", async (req, res) => {
+        if (req.user.role !== "teacher") return fail(res, 403, "只有授課教師可以修改作業。");
+        const { assignment, course } = await getAccessibleAssignment(req.params.id, req.user);
+        if (!assignment || !course) {
+            return fail(res, 404, assignment?.error || "找不到作業，或你沒有修改權限。");
+        }
+
+        const { title, description, dueAt } = req.body || {};
+        if (typeof title !== "string" || !title.trim() || title.trim().length > 100) {
+            return fail(res, 400, "作業標題為 1 至 100 字。");
+        }
+        if (typeof description !== "string" || !description.trim() || description.trim().length > 2000) {
+            return fail(res, 400, "作業說明為 1 至 2000 字。");
+        }
+        const deadline = typeof dueAt === "string" ? new Date(dueAt) : null;
+        if (!deadline || Number.isNaN(deadline.getTime())) {
+            return fail(res, 400, "請輸入有效的截止日期與時間。");
+        }
+
+        const updatedAt = new Date();
+        const updateResult = await assignments.updateOne(
+            { id: assignment.id, courseId: course.id },
+            { $set: { title: title.trim(), description: description.trim(), dueAt: deadline, updatedAt } }
+        );
+        if (!updateResult.matchedCount) return fail(res, 404, "作業已不存在，無法儲存修改。");
+        const updatedAssignment = await assignments.findOne({ id: assignment.id });
+        if (!updatedAssignment) return fail(res, 404, "作業已不存在，無法讀取修改結果。");
+        res.json({ success: true, assignment: updatedAssignment });
+    });
+
     router.post("/:id/attachments", rawFile, async (req, res) => {
         if (req.user.role !== "teacher") return fail(res, 403, "只有教師可以新增作業附件。");
         const details = await requireUpload(req, res);

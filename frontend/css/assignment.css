@@ -94,6 +94,44 @@
     line-height: 1.4;
 }
 
+#assignment-details-title,
+#assignment-info-title,
+#assignment-attachments-title,
+#student-grade-title,
+#student-grade-feedback-title,
+#teacher-assignment-editor-title,
+#teacher-pending-students-title {
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid var(--line);
+}
+
+#assignment-info-columns {
+    display: grid;
+    gap: 1rem;
+}
+
+#assignment-info-columns.is-student-view,
+#assignment-info-columns.is-teacher-view {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+#assignment-info-columns.is-teacher-student-detail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.assignment-info-column {
+    min-width: 0;
+    padding: 1rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: var(--mist);
+}
+
+.assignment-info-column > h3,
+.assignment-info-column > h4 {
+    margin: 0 0 1rem;
+}
+
 .assignment-list-spaced,
 .submission-section-content,
 .attachment-list,
@@ -156,6 +194,16 @@
     margin: 0;
     color: var(--muted);
     line-height: 1.75;
+}
+
+.assignment-edit-form {
+    display: grid;
+    gap: 1.15rem;
+    margin-top: 0.5rem;
+}
+
+.assignment-edit-form[hidden] {
+    display: none;
 }
 
 .assignment-card-actions {
@@ -376,6 +424,12 @@
     min-width: 50rem;
 }
 
+.submission-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
 .submission-history-record {
     margin-top: 1rem;
     padding: 1rem;
@@ -400,6 +454,12 @@
     .assignment-layout,
     .submission-layout {
         grid-template-columns: 1fr;
+    }
+
+    #assignment-info-columns.is-student-view,
+    #assignment-info-columns.is-teacher-view,
+    #assignment-info-columns.is-teacher-student-detail {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .summary-card {
@@ -448,7 +508,10 @@
     }
 
     .assignment-form-grid,
-    .summary-grid {
+    .summary-grid,
+    #assignment-info-columns.is-student-view,
+    #assignment-info-columns.is-teacher-view,
+    #assignment-info-columns.is-teacher-student-detail {
         grid-template-columns: 1fr;
     }
 

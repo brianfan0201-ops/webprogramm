@@ -1,6 +1,6 @@
 "use strict";
 
-function renderAssignmentCard(assignment, user) {
+function renderAssignmentCard(assignment, user, grade, gradeLoadError) {
     const now = new Date();
     const overdue = new Date(assignment.dueAt) <= now;
     const card = document.createElement("article");
@@ -28,7 +28,13 @@ function renderAssignmentCard(assignment, user) {
         submissionStatus.textContent = "已繳交 " + submittedCount + " 人 · 未繳交 " + pendingCount + " 人";
     } else {
         submissionStatus.classList.add(assignment.submitted ? "is-submitted" : "is-pending");
-        submissionStatus.textContent = assignment.submitted ? "已繳交" : "未繳交";
+        const status = assignment.submitted ? "已繳交" : "未繳交";
+        const gradeStatus = !assignment.submitted ? "尚未繳交"
+            : gradeLoadError ? "成績載入失敗"
+                : grade?.grade
+                    ? grade.grade.score + " / " + grade.assignment.maxScore + " 分"
+                    : "尚未批改";
+        submissionStatus.textContent = status + " · 成績：" + gradeStatus;
     }
     meta.append(deadline, submissionStatus);
     main.append(title, meta);
@@ -91,13 +97,25 @@ async function initializeAssignmentPage() {
         button.onclick = () => setAssignmentFilter(button.dataset.assignmentFilter);
     }
 
+    error.textContent = "";
     try {
         const result = await getCourseAssignments(courseId);
         const assignments = result.assignments;
+        let gradesByAssignment = new Map();
+        let gradeLoadError = "";
+        if (user.role === "student") {
+            try {
+                const gradeResult = await getStudentGrades(courseId);
+                gradesByAssignment = new Map(gradeResult.grades.map(row => [row.assignment.id, row]));
+            } catch (requestError) {
+                gradeLoadError = requestError.message;
+                error.textContent = "成績載入失敗：" + requestError.message;
+            }
+        }
         list.replaceChildren(...assignments.map(assignment => renderAssignmentCard({
             ...assignment,
             memberCount: result.memberCount
-        }, user)));
+        }, user, gradesByAssignment.get(assignment.id), gradeLoadError)));
         empty.hidden = assignments.length > 0;
         document.getElementById("summary-assignment-count").textContent = String(assignments.length);
         setAssignmentFilter("all");

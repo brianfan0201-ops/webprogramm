@@ -125,6 +125,41 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     const assignment = created.result.assignment;
     assert.equal(assignment.title, "MongoDB 作業");
 
+    const updatedDueAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+    await request(student, "PATCH", "assignments/" + assignment.id, {
+        title: "學生不可修改",
+        description: "學生不可修改",
+        dueAt: updatedDueAt
+    }, 403);
+    await request(secondTeacher, "PATCH", "assignments/" + assignment.id, {
+        title: "其他教師不可修改",
+        description: "其他教師不可修改",
+        dueAt: updatedDueAt
+    }, 404);
+    const updatedAssignment = await request(teacher, "PATCH", "assignments/" + assignment.id, {
+        title: "修改後的作業標題",
+        description: "修改後的作業說明",
+        dueAt: updatedDueAt
+    });
+    assert.equal(updatedAssignment.result.assignment.title, "修改後的作業標題");
+    assert.equal(updatedAssignment.result.assignment.description, "修改後的作業說明");
+    assert.equal(new Date(updatedAssignment.result.assignment.dueAt).toISOString(), updatedDueAt);
+    assert.equal(updatedAssignment.result.assignment.maxScore, 100);
+    await request(teacher, "PATCH", "assignments/" + assignment.id, {
+        title: "   ",
+        description: "無效作業說明",
+        dueAt: updatedDueAt
+    }, 400);
+    await request(teacher, "PATCH", "assignments/" + assignment.id, {
+        title: "修改後的作業標題",
+        description: "修改後的作業說明",
+        dueAt: "invalid date"
+    }, 400);
+    const persistedAssignment = await request(student, "GET", "assignments/" + assignment.id);
+    assert.equal(persistedAssignment.result.assignment.title, "修改後的作業標題");
+    assert.equal(persistedAssignment.result.assignment.description, "修改後的作業說明");
+    assert.equal(new Date(persistedAssignment.result.assignment.dueAt).toISOString(), updatedDueAt);
+
     await request(student, "POST", "assignments", {
         courseId: "course001", title: "無權限", description: "無權限", dueAt
     }, 403);

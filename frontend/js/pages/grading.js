@@ -1,6 +1,8 @@
 "use strict";
 
 const courseId = new URLSearchParams(window.location.search).get("courseId");
+const requestedAssignmentId = new URLSearchParams(window.location.search).get("assignmentId");
+const requestedStudentId = new URLSearchParams(window.location.search).get("studentId");
 const pageTitle = document.getElementById("grading-title");
 const pageError = document.getElementById("grading-error");
 const pageStatus = document.getElementById("grading-status");
@@ -140,9 +142,14 @@ function renderTeacherAssignment() {
         teacherEmpty.textContent = assignmentRows.length ? "請選擇作業。" : "這門課目前尚未發布作業。";
         return;
     }
-    teacherEmpty.hidden = assignment.submissions.length > 0;
-    teacherEmpty.textContent = "目前沒有學生繳交這份作業。";
-    for (const row of assignment.submissions) submissionList.append(renderSubmission(row, assignment));
+    const submissions = requestedStudentId
+        ? assignment.submissions.filter(row => row.student.id === requestedStudentId)
+        : assignment.submissions;
+    teacherEmpty.hidden = submissions.length > 0;
+    teacherEmpty.textContent = requestedStudentId
+        ? "此學生目前沒有可批改的正式繳交。"
+        : "目前沒有學生繳交這份作業。";
+    for (const row of submissions) submissionList.append(renderSubmission(row, assignment));
 }
 
 function renderStudentGrades(rows) {
@@ -198,7 +205,26 @@ async function initializeGrading() {
                 option.textContent = assignment.title;
                 assignmentSelect.append(option);
             }
-            renderTeacherAssignment();
+            if (requestedStudentId && !requestedAssignmentId) {
+                pageError.textContent = "批改連結缺少作業 ID。";
+            } else if (requestedAssignmentId) {
+                const targetAssignment = assignmentRows.find(row => row.id === requestedAssignmentId);
+                document.getElementById("assignment-picker-group").hidden = true;
+                if (!targetAssignment) {
+                    pageError.textContent = "找不到這份作業，或你沒有查看權限。";
+                } else {
+                    assignmentSelect.value = targetAssignment.id;
+                    if (requestedStudentId) {
+                        pageTitle.textContent = "批改成績｜" + targetAssignment.title;
+                        const backLink = document.getElementById("grading-back-to-assignment");
+                        backLink.href = "submit.html?id=" + encodeURIComponent(targetAssignment.id);
+                        backLink.hidden = false;
+                    }
+                    renderTeacherAssignment();
+                }
+            } else {
+                renderTeacherAssignment();
+            }
         } else {
             const result = await getStudentGrades(courseId);
             pageTitle.textContent = "我的成績｜" + result.course.name;

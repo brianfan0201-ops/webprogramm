@@ -6,6 +6,7 @@
     <title>作業內容 | MiniClass</title>
     <script src="js/auth.js" defer></script>
     <script src="js/assignment.js" defer></script>
+    <script src="grading.js" defer></script>
     <script src="js/pages/assignment-submit.js" defer></script>
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/assignment.css">
@@ -40,17 +41,64 @@
         <div class="submission-layout">
             <div class="submission-details">
                 <section class="section" aria-labelledby="assignment-details-title">
-                    <h2 id="assignment-details-title" class="section-title">作業資訊</h2>
+                    <h2 id="assignment-details-title" class="section-title">作業與成績</h2>
                     <p id="teacher-view-error" class="form-error" role="alert" hidden></p>
-                    <p id="assignment-deadline" class="deadline-note"></p>
-                    <h3>作業附件</h3>
-                    <p id="assignment-attachments-empty">此作業沒有附件。</p>
-                    <ul id="assignment-attachments" class="attachment-list"></ul>
-                    <section id="teacher-pending-students" aria-labelledby="teacher-pending-students-title" hidden>
-                        <h3 id="teacher-pending-students-title">未繳交學生</h3>
-                        <p id="teacher-pending-students-empty">目前全員已繳交。</p>
-                        <ul id="teacher-pending-students-list" class="attachment-list"></ul>
-                    </section>
+                    <div id="assignment-info-columns">
+                        <section id="teacher-assignment-editor" class="assignment-info-column"
+                            aria-labelledby="teacher-assignment-editor-title" hidden>
+                            <h3 id="teacher-assignment-editor-title">編輯作業內容與繳交期限</h3>
+                            <button id="edit-assignment-btn" class="btn btn-secondary" type="button">編輯作業</button>
+                            <form id="edit-assignment-form" class="assignment-edit-form" hidden>
+                                <div class="form-group">
+                                    <label class="form-label" for="edit-assignment-title">作業名稱</label>
+                                    <input id="edit-assignment-title" class="form-control" name="title"
+                                        type="text" maxlength="100" required>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="edit-assignment-description">作業說明</label>
+                                    <textarea id="edit-assignment-description" class="form-control" name="description"
+                                        rows="4" maxlength="2000" required></textarea>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="edit-assignment-deadline">繳交期限</label>
+                                    <input id="edit-assignment-deadline" class="form-control" name="dueAt"
+                                        type="datetime-local" required>
+                                </div>
+                                <p id="edit-assignment-error" class="form-error" role="alert"></p>
+                                <div class="assignment-form-actions">
+                                    <button id="cancel-edit-assignment-btn" class="btn btn-secondary" type="button">取消</button>
+                                    <button id="save-assignment-edit-btn" class="btn btn-primary" type="submit">儲存修改</button>
+                                </div>
+                            </form>
+                            <p id="edit-assignment-status" role="status"></p>
+                        </section>
+                        <section id="assignment-attachments-section" class="assignment-info-column"
+                            aria-labelledby="assignment-info-title">
+                            <h3 id="assignment-info-title">作業資訊</h3>
+                            <p id="assignment-deadline" class="deadline-note"></p>
+                            <h4 id="assignment-attachments-title">作業附件</h4>
+                            <p id="assignment-attachments-empty">此作業沒有附件。</p>
+                            <ul id="assignment-attachments" class="attachment-list"></ul>
+                        </section>
+                        <section id="teacher-pending-students" class="assignment-info-column"
+                            aria-labelledby="teacher-pending-students-title" hidden>
+                            <h3 id="teacher-pending-students-title">未繳交學生</h3>
+                            <p id="teacher-pending-students-empty">目前全員已繳交。</p>
+                            <ul id="teacher-pending-students-list" class="attachment-list"></ul>
+                        </section>
+                        <section id="student-grade-details" class="assignment-info-column"
+                            aria-labelledby="student-grade-title" hidden>
+                            <h3 id="student-grade-title">我的成績</h3>
+                            <p id="student-grade-status" role="status"></p>
+                            <p id="student-grade-score"></p>
+                            <p id="student-grade-error" class="form-error" role="alert" hidden></p>
+                        </section>
+                        <section id="student-grade-feedback-section" class="assignment-info-column"
+                            aria-labelledby="student-grade-feedback-title" hidden>
+                            <h3 id="student-grade-feedback-title">教師評語</h3>
+                            <p id="student-grade-feedback"></p>
+                        </section>
+                    </div>
                 </section>
 
                 <section id="teacher-submissions" class="section" aria-labelledby="teacher-submissions-title" hidden>

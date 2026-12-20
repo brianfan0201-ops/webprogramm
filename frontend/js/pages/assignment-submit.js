@@ -1,5 +1,20 @@
 "use strict";
 
+function formatAssignmentDateTimeInput(value) {
+    const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Asia/Taipei",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23"
+    }).formatToParts(new Date(value));
+    const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+    return values.year + "-" + values.month + "-" + values.day +
+        "T" + values.hour + ":" + values.minute;
+}
+
 function makeAssignmentFileLink(file) {
     const link = document.createElement("a");
     link.href = assignmentFilePreviewUrl(file);
@@ -28,7 +43,13 @@ function teacherStudentDetailUrl(assignmentId, studentId) {
         "&studentId=" + encodeURIComponent(studentId);
 }
 
-function renderTeacherSubmissions(students, assignmentId) {
+function teacherGradeUrl(courseId, assignmentId, studentId) {
+    return "grading.html?courseId=" + encodeURIComponent(courseId) +
+        "&assignmentId=" + encodeURIComponent(assignmentId) +
+        "&studentId=" + encodeURIComponent(studentId);
+}
+
+function renderTeacherSubmissions(students, assignmentId, courseId) {
     const body = document.getElementById("teacher-submission-list");
     body.replaceChildren();
     document.getElementById("teacher-submissions-empty").hidden = students.length > 0;
@@ -52,10 +73,29 @@ function renderTeacherSubmissions(students, assignmentId) {
         const attempts = document.createElement("td");
         attempts.textContent = String(student.submissionCount || 0);
         const action = document.createElement("td");
+        const actions = document.createElement("div");
+        actions.className = "submission-row-actions";
         const detailLink = document.createElement("a");
         detailLink.href = detailUrl;
+        detailLink.className = "btn btn-secondary";
         detailLink.textContent = "查看作業";
-        action.append(detailLink);
+        actions.append(detailLink);
+        if (student.submitted) {
+            const gradeLink = document.createElement("a");
+            gradeLink.href = teacherGradeUrl(courseId, assignmentId, student.id);
+            gradeLink.className = "btn btn-primary";
+            gradeLink.textContent = "批改成績";
+            actions.append(gradeLink);
+        } else {
+            const gradeButton = document.createElement("button");
+            gradeButton.type = "button";
+            gradeButton.className = "btn btn-secondary";
+            gradeButton.textContent = "批改成績";
+            gradeButton.disabled = true;
+            gradeButton.title = "學生尚未正式繳交，無法批改。";
+            actions.append(gradeButton);
+        }
+        action.append(actions);
         row.append(number, name, status, time, attempts, action);
         body.append(row);
     }
@@ -117,6 +157,32 @@ function renderTeacherPendingStudents(students) {
     }
 }
 
+function renderStudentGrade(result, assignmentId) {
+    const row = result.grades.find(item => item.assignment.id === assignmentId);
+    if (!row) throw new Error("找不到這份作業的成績資料。");
+    const section = document.getElementById("student-grade-details");
+    const status = document.getElementById("student-grade-status");
+    const score = document.getElementById("student-grade-score");
+    const feedbackSection = document.getElementById("student-grade-feedback-section");
+    const feedback = document.getElementById("student-grade-feedback");
+    section.hidden = false;
+    feedbackSection.hidden = false;
+    feedback.textContent = "尚無教師評語。";
+    if (!row.submittedAt) {
+        status.textContent = "繳交狀態：尚未繳交";
+        score.textContent = "成績：尚未繳交";
+        return;
+    }
+    if (!row.grade) {
+        status.textContent = "繳交狀態：已繳交，尚未批改";
+        score.textContent = "成績：尚未批改";
+        return;
+    }
+    status.textContent = "繳交狀態：已批改";
+    score.textContent = "成績：" + row.grade.score + " / " + row.assignment.maxScore + " 分";
+    if (row.grade.feedback) feedback.textContent = row.grade.feedback;
+}
+
 function appendSubmissionContent(container, title, text, files) {
     const section = document.createElement("section");
     const heading = document.createElement("h4");
@@ -140,6 +206,66 @@ function appendSubmissionContent(container, title, text, files) {
     }
     section.append(heading, description, list);
     container.append(section);
+}
+
+function initializeTeacherAssignmentEditor(assignment) {
+    const section = document.getElementById("teacher-assignment-editor");
+    const editButton = document.getElementById("edit-assignment-btn");
+    const form = document.getElementById("edit-assignment-form");
+    const cancelButton = document.getElementById("cancel-edit-assignment-btn");
+    const saveButton = document.getElementById("save-assignment-edit-btn");
+    const error = document.getElementById("edit-assignment-error");
+    const status = document.getElementById("edit-assignment-status");
+    const deadline = document.getElementById("assignment-deadline");
+    section.hidden = false;
+
+    editButton.addEventListener("click", () => {
+        form.elements.title.value = assignment.title;
+        form.elements.description.value = assignment.description;
+        form.elements.dueAt.value = formatAssignmentDateTimeInput(assignment.dueAt);
+        error.textContent = "";
+        status.textContent = "";
+        form.hidden = false;
+        editButton.hidden = true;
+        form.elements.title.focus();
+    });
+
+    cancelButton.addEventListener("click", () => {
+        form.hidden = true;
+        editButton.hidden = false;
+        editButton.focus();
+    });
+
+    form.addEventListener("submit", async event => {
+        event.preventDefault();
+        saveButton.disabled = true;
+        error.textContent = "";
+        try {
+            const dueAt = new Date(form.elements.dueAt.value + ":00+08:00");
+            if (Number.isNaN(dueAt.getTime())) throw new Error("請輸入有效的繳交期限。");
+            const updated = await updateAssignment(assignment.id, {
+                title: form.elements.title.value,
+                description: form.elements.description.value,
+                dueAt: dueAt.toISOString()
+            });
+            assignment.title = updated.title;
+            assignment.description = updated.description;
+            assignment.dueAt = updated.dueAt;
+            document.title = updated.title + " | 作業內容 | MiniClass";
+            document.querySelector(".page-header h1").textContent = updated.title;
+            document.getElementById("assignment-description").textContent = updated.description;
+            deadline.textContent = "繳交截止：" + new Date(updated.dueAt).toLocaleString("zh-TW", {
+                timeZone: "Asia/Taipei"
+            });
+            form.hidden = true;
+            editButton.hidden = false;
+            status.textContent = "作業內容與繳交期限已更新。";
+        } catch (requestError) {
+            error.textContent = requestError.message;
+        } finally {
+            saveButton.disabled = false;
+        }
+    });
 }
 
 async function initializeAssignmentSubmitPage() {
@@ -184,6 +310,10 @@ async function initializeAssignmentSubmitPage() {
 
         if (user.role === "teacher") {
             document.getElementById("student-submission-panel").hidden = true;
+            const infoColumns = document.getElementById("assignment-info-columns");
+            infoColumns.classList.add("is-teacher-view");
+            if (studentId) infoColumns.classList.add("is-teacher-student-detail");
+            initializeTeacherAssignmentEditor(assignment);
             if (studentId) {
                 document.getElementById("teacher-submissions").hidden = true;
                 document.getElementById("teacher-student-detail").hidden = false;
@@ -194,10 +324,27 @@ async function initializeAssignmentSubmitPage() {
             } else {
                 document.getElementById("teacher-submissions").hidden = false;
                 const result = await getAssignmentSubmissions(assignmentId);
-                renderTeacherSubmissions(result.students || [], assignmentId);
+                renderTeacherSubmissions(result.students || [], assignmentId, assignment.courseId);
                 renderTeacherPendingStudents(result.notSubmitted || []);
             }
         } else {
+            document.getElementById("assignment-info-columns").classList.add("is-student-view");
+            const gradeSection = document.getElementById("student-grade-details");
+            const gradeErrorMessage = document.getElementById("student-grade-error");
+            document.getElementById("student-grade-status").textContent = "";
+            document.getElementById("student-grade-score").textContent = "";
+            gradeSection.hidden = false;
+            const gradeFeedbackSection = document.getElementById("student-grade-feedback-section");
+            gradeFeedbackSection.hidden = false;
+            document.getElementById("student-grade-feedback").textContent = "尚無教師評語。";
+            gradeErrorMessage.hidden = true;
+            gradeErrorMessage.textContent = "";
+            try {
+                renderStudentGrade(await getStudentGrades(assignment.courseId), assignmentId);
+            } catch (gradeError) {
+                gradeErrorMessage.textContent = "無法載入個人成績：" + gradeError.message;
+                gradeErrorMessage.hidden = false;
+            }
             const form = document.getElementById("submission-form");
             const submissionStatus = document.getElementById("submission-status");
             const previous = document.getElementById("previous-submission");

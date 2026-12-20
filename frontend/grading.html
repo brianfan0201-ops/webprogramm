@@ -29,13 +29,14 @@
     <main id="main-content" class="main-content">
         <header class="page-header">
             <a id="back-to-course" href="index.html#course-list">返回課程</a>
+            <a id="grading-back-to-assignment" href="#" hidden>返回作業繳交名單</a>
             <h1 id="grading-title">批改與成績</h1>
             <p id="grading-error" class="form-error" role="alert"></p>
             <p id="grading-status" role="status" aria-live="polite"></p>
         </header>
         <section id="teacher-grading" class="section" data-role="teacher" hidden aria-labelledby="teacher-grading-title">
             <h2 id="teacher-grading-title">教師批改區</h2>
-            <div class="form-group">
+            <div id="assignment-picker-group" class="form-group">
                 <label class="form-label" for="assignment-select">選擇作業</label>
                 <select id="assignment-select" class="form-control"></select>
             </div>

@@ -69,6 +69,10 @@ async function getAssignment(id) {
     return (await assignmentRequest("/" + encodeURIComponent(id))).assignment;
 }
 
+async function updateAssignment(id, data) {
+    return (await assignmentRequest("/" + encodeURIComponent(id), "PATCH", data)).assignment;
+}
+
 async function createAssignment(data) {
     return (await assignmentRequest("/", "POST", data)).assignment;
 }

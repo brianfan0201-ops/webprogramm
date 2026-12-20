@@ -18,7 +18,7 @@ let canDelete = false;
 let currentCapacity;
 const capacityInput = document.getElementById("edit-capacity");
 
-function courseAssignmentCard(assignment, user, memberCount) {
+function courseAssignmentCard(assignment, user, memberCount, grade, gradeLoadError) {
     const card = document.createElement("article");
     card.className = "card assignment-card";
     card.dataset.assignmentId = assignment.id;
@@ -33,9 +33,14 @@ function courseAssignmentCard(assignment, user, memberCount) {
     if (user.role === "teacher") {
         status.textContent = "繳交人數：" + assignment.submittedCount + " / " + memberCount + " 人";
     } else {
-        status.textContent = "繳交狀態：" + (assignment.submitted
-            ? "已繳交"
-            : new Date(assignment.dueAt) <= new Date() ? "已截止" : "未繳交");
+        const submissionStatus = assignment.submitted ? "已繳交"
+            : new Date(assignment.dueAt) <= new Date() ? "已截止" : "未繳交";
+        const gradeStatus = !assignment.submitted ? "尚未繳交"
+            : gradeLoadError ? "成績載入失敗"
+                : grade?.grade
+                    ? grade.grade.score + " / " + grade.assignment.maxScore + " 分"
+                    : "尚未批改";
+        status.textContent = "繳交狀態：" + submissionStatus + "；成績：" + gradeStatus;
     }
 
     const link = document.createElement("a");
@@ -45,7 +50,7 @@ function courseAssignmentCard(assignment, user, memberCount) {
     return card;
 }
 
-function renderCourseAssignments(assignments, user, memberCount) {
+function renderCourseAssignments(assignments, user, memberCount, gradesByAssignment, gradeLoadError) {
     const teacherList = document.getElementById("teacher-assignment-list");
     const studentList = document.getElementById("student-assignment-list");
     teacherList.replaceChildren();
@@ -56,7 +61,9 @@ function renderCourseAssignments(assignments, user, memberCount) {
         user.role !== "student" || assignments.length > 0;
     for (const assignment of assignments) {
         const target = user.role === "teacher" ? teacherList : studentList;
-        target.append(courseAssignmentCard(assignment, user, memberCount));
+        target.append(courseAssignmentCard(
+            assignment, user, memberCount, gradesByAssignment.get(assignment.id), gradeLoadError
+        ));
     }
 }
 
@@ -66,9 +73,21 @@ async function refreshCourseAssignments(user, course, version) {
         : "student-assignment-error");
     try {
         const result = await getCourseAssignments(course.id);
+        let gradesByAssignment = new Map();
+        let gradeLoadError = "";
+        if (user.role === "student") {
+            try {
+                const gradeResult = await getStudentGrades(course.id);
+                gradesByAssignment = new Map(gradeResult.grades.map(row => [row.assignment.id, row]));
+            } catch (requestError) {
+                gradeLoadError = requestError.message;
+            }
+        }
         if (version !== detailVersion) return;
-        error.textContent = "";
-        renderCourseAssignments(result.assignments, user, result.memberCount);
+        error.textContent = gradeLoadError ? "成績載入失敗：" + gradeLoadError : "";
+        renderCourseAssignments(
+            result.assignments, user, result.memberCount, gradesByAssignment, gradeLoadError
+        );
     } catch (requestError) {
         if (version !== detailVersion) return;
         document.getElementById("teacher-assignment-list").replaceChildren();
@@ -124,11 +143,6 @@ function renderCourse(course, user) {
             "確定要刪除「" + course.name + "」嗎？刪除後無法復原。";
         document.getElementById("view-assignment-link").href =
             "assignment.html?courseId=" + encodeURIComponent(course.id);
-        document.getElementById("grade-course-link").href =
-            "grading.html?courseId=" + encodeURIComponent(course.id);
-    } else {
-        document.getElementById("student-grades-link").href =
-            "grading.html?courseId=" + encodeURIComponent(course.id);
     }
     document.getElementById("student-assignment-section").hidden = user.role !== "student";
 }
