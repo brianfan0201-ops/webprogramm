@@ -47,8 +47,10 @@ function validPassword(password) {
     return typeof password === "string" && password.trim().length > 0 && password.length >= 8 && password.length <= 128;
 }
 
-function createApp(db, limits = {}) {
+function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limits } = {}) {
     const app = express();
+    // 僅在入口代理會覆寫轉送標頭、且用戶無法直連時啟用。只信任最近一跳。
+    if (trustProxy) app.set("trust proxy", 1);
     const users = db.collection("users");
     const sessions = db.collection("sessions");
     app.use(helmet({
@@ -62,6 +64,9 @@ function createApp(db, limits = {}) {
     app.use((req, res, next) => req.secure ? hsts(req, res, next) : next());
     app.use("/api", (req, res, next) => {
         res.set("Cache-Control", "no-store");
+        if (requireHttps && !req.secure) {
+            return res.status(403).json({ success: false, message: "請透過 HTTPS 連線。" });
+        }
         next();
     });
     limitRequests(app, limits);
@@ -325,7 +330,7 @@ function createApp(db, limits = {}) {
     app.post("/api/auth/logout", async (req, res) => {
         const id = currentSession(req);
         if (id) await sessions.deleteOne({ _id: id });
-        res.clearCookie(COOKIE, cookieOptions);
+        res.clearCookie(COOKIE, { ...cookieOptions, secure: req.secure });
         res.json({ success: true });
     });
 
