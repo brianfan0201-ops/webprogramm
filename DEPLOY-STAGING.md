@@ -25,11 +25,10 @@ PORT=3001
 TRUST_PROXY=0
 ```
 
-- [x] 已確認測試庫可讀，後續可用下列 PowerShell 指令重新核對目標。已存在的系統環境變數會優先於 [Node 的環境檔](https://nodejs.org/api/cli.html#--env-filefile)，因此若偵測到覆寫就先停止，換到已排除衝突的終端機再操作。後續管理指令也使用同一個終端機。
+- [x] 已確認測試庫可讀。用下列 PowerShell 指令重新核對目標。`:staging` 管理指令只採用 `.env.staging` 內的資料庫連線設定，並檢查資料庫名稱。
 
 ```powershell
-if ($env:MONGODB_URI -or $env:MONGODB_DB) { throw '請先確認目前終端機的 MongoDB 環境變數來源。' }
-node --env-file=.env.staging backend/check-db.js
+npm.cmd run db:check:staging
 ```
 
 必須看到 `miniclass_staging.users` 才繼續。這一步只驗證連線和讀取，空資料庫可以通過。伺服器啟動會建立索引。若看到其他資料庫名稱，先停止所有寫入並檢查設定。
@@ -78,25 +77,25 @@ node --env-file=.env.staging backend/check-db.js
 
 ## 5. 準備測試帳號與管理操作
 
-[Render Free](https://render.com/docs/free) 沒有互動式 Shell。可在本機透過第 2 步的測試專用設定檔執行管理指令。[ADMIN.md](ADMIN.md) 裡的 npm 指令預設載入 `.env`，所以在這裡直接指定 `.env.staging`。
+[Render Free](https://render.com/docs/free) 沒有互動式 Shell。請在本機專案根目錄執行 [雲端測試環境管理指令](admin-staging.md)，使用第 2 步的設定檔。
 
 - [ ] 從雲端頁面註冊一位測試教師與兩位測試學生。先確認待審時不能登入，再逐一預覽與核准。每次都核對測試者身分。
 
 ```powershell
-node --env-file=.env.staging backend/check-db.js
-node --env-file=.env.staging backend/user-cli.js pending
+npm.cmd run db:check:staging
+npm.cmd run user:staging -- pending
 $testUserId = Read-Host '輸入要審核的測試帳號 ID'
-node --env-file=.env.staging backend/user-cli.js approve $testUserId
+npm.cmd run user:staging -- approve $testUserId
 ```
 
 確認預覽無誤後，單獨執行核准。
 
 ```powershell
-node --env-file=.env.staging backend/user-cli.js approve $testUserId --confirm
+npm.cmd run user:staging -- approve $testUserId --confirm
 ```
 
-- [ ] 需要既有範例資料時，才在確認資料庫名稱後，於私人終端機執行 `node --env-file=.env.staging backend/seed.js`。新建帳號的隨機密碼只顯示一次。
-- [ ] 用 `node --env-file=.env.staging backend/period-cli.js status` 查看時段。同一指令末尾以 `create open` 開放教師開課，建課後以 `select open` 開放學生登記。兩位學生都完成登記後才執行 `select close`，此操作會立即結算分發。
+- [ ] 需要既有範例資料時，才在確認資料庫名稱後，於私人終端機執行 `npm.cmd run db:seed:staging`。新建帳號的隨機密碼只顯示一次。
+- [ ] 用 `npm.cmd run period:staging -- status` 查看時段。將 `status` 換成 `create open` 開放教師開課，建課後以 `select open` 開放學生登記。兩位學生都完成登記後才執行 `select close`，此操作會立即結算分發。
 
 ## 6. 驗收與回復
 
