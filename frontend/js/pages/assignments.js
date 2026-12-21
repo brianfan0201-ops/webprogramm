@@ -19,11 +19,18 @@ function renderAssignmentCard(assignment, user) {
     deadline.textContent = "截止：" + new Date(assignment.dueAt).toLocaleString("zh-TW", {
         timeZone: "Asia/Taipei"
     });
-    const count = document.createElement("span");
-    count.textContent = user.role === "teacher"
-        ? "繳交：" + assignment.submittedCount + " / " + assignment.memberCount + " 人"
-        : assignment.submitted ? "已繳交" : overdue ? "已截止" : "待繳交";
-    meta.append(deadline, count);
+    const submissionStatus = document.createElement("span");
+    submissionStatus.className = "assignment-submission-status";
+    if (user.role === "teacher") {
+        const submittedCount = assignment.submittedCount || 0;
+        const pendingCount = Math.max(0, assignment.memberCount - submittedCount);
+        submissionStatus.classList.add("is-progress");
+        submissionStatus.textContent = "已繳交 " + submittedCount + " 人 · 未繳交 " + pendingCount + " 人";
+    } else {
+        submissionStatus.classList.add(assignment.submitted ? "is-submitted" : "is-pending");
+        submissionStatus.textContent = assignment.submitted ? "已繳交" : "未繳交";
+    }
+    meta.append(deadline, submissionStatus);
     main.append(title, meta);
 
     const actions = document.createElement("div");
@@ -92,14 +99,7 @@ async function initializeAssignmentPage() {
             memberCount: result.memberCount
         }, user)));
         empty.hidden = assignments.length > 0;
-        const submitted = assignments.reduce((total, item) => total + item.submittedCount, 0);
-        const expected = assignments.length * result.memberCount;
         document.getElementById("summary-assignment-count").textContent = String(assignments.length);
-        document.getElementById("summary-submitted-count").textContent =
-            user.role === "teacher" ? String(submitted) : String(assignments.filter(item => item.submitted).length);
-        document.getElementById("summary-pending-count").textContent =
-            user.role === "teacher" ? String(Math.max(0, expected - submitted))
-                : String(assignments.filter(item => !item.submitted && new Date(item.dueAt) > new Date()).length);
         setAssignmentFilter("all");
     } catch (requestError) {
         error.textContent = requestError.message;

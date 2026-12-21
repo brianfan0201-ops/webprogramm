@@ -21,6 +21,12 @@ test("教師可批改作業，學生只能查詢自己的成績", async t => {
     const passwords = new Map();
     await seedUsers(db, (email, password) => passwords.set(email, password));
     await seedCourses(db);
+    const submissionCollection = db.collection("assignmentSubmissions");
+    const legacyUniqueIndex = (await submissionCollection.indexes()).find(index =>
+        index.unique && index.key.assignmentId === 1 && index.key.studentId === 1 &&
+        Object.keys(index.key).length === 2
+    );
+    if (legacyUniqueIndex) await submissionCollection.dropIndex(legacyUniqueIndex.name);
     await db.collection("courses").updateOne(
         { id: "course001" }, { $addToSet: { studentIds: student.id } }
     );
@@ -28,10 +34,34 @@ test("教師可批改作業，學生只能查詢自己的成績", async t => {
         id: "grading-assignment-1", courseId: "course001", title: "小考", maxScore: 20,
         createdAt: new Date()
     });
-    await db.collection("assignmentSubmissions").insertOne({
-        id: "grading-submission-1", assignmentId: "grading-assignment-1", courseId: "course001",
-        studentId: student.id, status: "submitted", text: "學生繳交內容", files: [], submittedAt: new Date()
-    });
+    const firstSubmittedAt = new Date(Date.now() - 60 * 1000);
+    const latestSubmittedAt = new Date();
+    await submissionCollection.insertMany([
+        {
+            id: "grading-submission-1",
+            submissionId: "grading-submission-1",
+            requestId: "grading-request-1",
+            assignmentId: "grading-assignment-1",
+            courseId: "course001",
+            studentId: student.id,
+            status: "submitted",
+            text: "第一次繳交內容",
+            files: [],
+            submittedAt: firstSubmittedAt
+        },
+        {
+            id: "grading-submission-2",
+            submissionId: "grading-submission-2",
+            requestId: "grading-request-2",
+            assignmentId: "grading-assignment-1",
+            courseId: "course001",
+            studentId: student.id,
+            status: "submitted",
+            text: "第二次繳交內容",
+            files: [],
+            submittedAt: latestSubmittedAt
+        }
+    ]);
 
     const server = createApp(db).listen(0, "127.0.0.1");
     await once(server, "listening");
@@ -70,9 +100,16 @@ test("教師可批改作業，學生只能查詢自己的成績", async t => {
         const response = await request(teacherCookie, assignmentPath);
         assert.equal(response.status, 200);
         assert.equal(response.body.assignments.length, 1);
-        assert.equal(response.body.assignments[0].submissions[0].student.name, "陳同學");
-        assert.equal(response.body.assignments[0].submissions[0].submission.text, "學生繳交內容");
-        assert.equal(response.body.assignments[0].submissions[0].grade, null);
+        const gradingRows = response.body.assignments[0].submissions;
+        assert.equal(gradingRows.length, 1);
+        assert.equal(gradingRows[0].student.name, "陳同學");
+        assert.equal(gradingRows[0].submission.text, "第二次繳交內容");
+        assert.equal(gradingRows[0].submissions.length, 2);
+        assert.deepEqual(
+            gradingRows[0].submissions.map(submission => submission.text),
+            ["第二次繳交內容", "第一次繳交內容"]
+        );
+        assert.equal(gradingRows[0].grade, null);
     });
 
     await t.test("教師只能提交範圍內的分數，學生可查到本人評分", async () => {
@@ -88,6 +125,7 @@ test("教師可批改作業，學生只能查詢自己的成績", async t => {
         assert.equal(ownGrades.status, 200);
         assert.equal(ownGrades.body.grades[0].grade.score, 18);
         assert.equal(ownGrades.body.grades[0].grade.feedback, "答題完整");
+        assert.equal(ownGrades.body.grades[0].submittedAt, latestSubmittedAt.toISOString());
     });
 
     await t.test("學生不可進入教師批改功能，教師不可批改其他課程", async () => {

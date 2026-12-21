@@ -26,32 +26,51 @@ function addText(parent, tag, text, className) {
     return element;
 }
 
+function renderSubmissionAttempt(submission, attemptNumber, latest = false) {
+    const section = document.createElement("section");
+    section.className = "submission-attempt";
+    addText(
+        section,
+        "h4",
+        "第 " + attemptNumber + " 次繳交" + (latest ? "（最新）" : "")
+    );
+    addText(section, "p", "繳交時間：" + formatDate(submission.submittedAt));
+    if (submission.text) addText(section, "p", submission.text);
+    for (const file of submission.files || []) {
+        const link = document.createElement("a");
+        link.className = "attachment-item";
+        link.textContent = file.filename || "下載繳交檔案";
+        link.href = "/api/assignments/files/" + encodeURIComponent(file.id);
+        section.append(link);
+    }
+    return section;
+}
+
 function renderSubmission(row, assignment) {
     const card = document.createElement("article");
     card.className = "card grading-card";
     addText(card, "h3", row.student.name);
     addText(card, "p", row.student.email);
-    addText(card, "p", "繳交時間：" + formatDate(row.submission.submittedAt));
+    const history = row.submissions?.length ? row.submissions : [row.submission];
+    const latestSubmission = row.submission || history[0];
+    addText(card, "p", "繳交次數：" + history.length);
+    card.append(renderSubmissionAttempt(latestSubmission, history.length, true));
 
-    if (row.submission.text) {
-        const content = document.createElement("details");
+    if (history.length > 1) {
+        const previous = document.createElement("details");
         const summary = document.createElement("summary");
-        summary.textContent = "查看繳交內容";
-        content.append(summary);
-        addText(content, "p", row.submission.text);
-        card.append(content);
-    }
-    for (const file of row.submission.files || []) {
-        const link = document.createElement("a");
-        link.className = "attachment-item";
-        link.textContent = file.filename || "下載繳交檔案";
-        link.href = "/api/assignments/files/" + encodeURIComponent(file.id);
-        card.append(link);
+        summary.textContent = "查看之前的繳交（" + (history.length - 1) + " 次）";
+        previous.append(summary);
+        for (let index = 1; index < history.length; index++) {
+            previous.append(renderSubmissionAttempt(history[index], history.length - index));
+        }
+        card.append(previous);
     }
 
     const form = document.createElement("form");
     form.className = "grade-form";
     form.noValidate = false;
+    addText(form, "p", "此評分以學生最新一次繳交為準。");
     const scoreLabel = document.createElement("label");
     scoreLabel.className = "form-label";
     scoreLabel.textContent = "分數（0–" + assignment.maxScore + "）";
