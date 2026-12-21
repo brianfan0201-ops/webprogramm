@@ -13,6 +13,12 @@
     "period": "node --env-file-if-exists=.env backend/period-cli.js",
     "roster": "node --env-file-if-exists=.env backend/roster-cli.js",
     "user": "node --env-file-if-exists=.env backend/user-cli.js",
+    "user:staging": "node backend/staging-cli.js",
+    "period:staging": "node backend/staging-cli.js",
+    "roster:staging": "node backend/staging-cli.js",
+    "db:check:staging": "node backend/staging-cli.js",
+    "db:seed:staging": "node backend/staging-cli.js",
+    "db:seed:courses:staging": "node backend/staging-cli.js",
     "test": "node --test"
   },
   "dependencies": {

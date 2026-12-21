@@ -1,0 +1,12 @@
+{
+  "envFile": ".env.staging",
+  "database": "miniclass_staging",
+  "scripts": {
+    "user:staging": ["backend/user-cli.js"],
+    "period:staging": ["backend/period-cli.js"],
+    "roster:staging": ["backend/roster-cli.js"],
+    "db:check:staging": ["backend/check-db.js"],
+    "db:seed:staging": ["backend/seed.js"],
+    "db:seed:courses:staging": ["backend/seed.js", "--courses-only"]
+  }
+}

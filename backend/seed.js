@@ -6,6 +6,7 @@ const { hashPassword } = require("./password");
 const accounts = require("./data/users.json");
 const sampleCourses = require("./data/courses.json");
 const { DEFAULT_CAPACITY } = require("./periods");
+const adminCommand = require("./admin-command");
 
 async function seedUsers(db, onCreated) {
     await ensureIndexes(db);
@@ -50,7 +51,7 @@ async function main() {
         console.log("已新增 " + added + " 門範例課程，既有課程與修課名單保持不變。");
     } catch (error) {
         if (error.message !== "MISSING_DEMO_USERS") throw error;
-        console.error("缺少範例師生帳號，請先執行 npm run db:seed。");
+        console.error("缺少範例師生帳號，請先執行 " + adminCommand("db:seed") + "。");
         process.exitCode = 1;
     } finally {
         await client.close();

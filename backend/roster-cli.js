@@ -3,12 +3,13 @@
 const { connectDatabase, reportError } = require("./database");
 const { getPeriods } = require("./periods");
 
+const adminCommand = require("./admin-command");
 const usage = [
-    "npm.cmd run roster -- courses",
-    "npm.cmd run roster -- list <課號>",
-    "npm.cmd run roster -- withdraw <課號> <學生ID> [--confirm]",
-    "npm.cmd run roster -- remove <課號> <學生ID> [--confirm]"
-].join("\n");
+    "courses",
+    "list <課號>",
+    "withdraw <課號> <學生ID> [--confirm]",
+    "remove <課號> <學生ID> [--confirm]"
+].map(args => adminCommand("roster") + " -- " + args).join("\n");
 
 async function changeRoster(db, course, studentId, action) {
     // 先補結算已截止的梯次，避免事後釋出的名額改變該輪結果。

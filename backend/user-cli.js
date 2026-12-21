@@ -7,15 +7,16 @@ const { hashPassword } = require("./password");
 const { failureKey } = require("./limits");
 const { REVIEW_MS, reviewDeadline } = require("./review");
 
+const adminCommand = require("./admin-command");
 const usage = [
-    "npm.cmd run user -- list",
-    "npm.cmd run user -- pending",
-    "npm.cmd run user -- cleanup-expired [--confirm]",
-    "npm.cmd run user -- <approve|reject> <使用者ID> [--confirm]",
-    "npm.cmd run user -- search <學號、教職員編號、姓名、Email 或 ID 關鍵字>",
-    "npm.cmd run user -- history <使用者ID>",
-    "npm.cmd run user -- <disable|enable|logout|reset-password> <使用者ID> [--confirm]"
-].join("\n");
+    "list",
+    "pending",
+    "cleanup-expired [--confirm]",
+    "<approve|reject> <使用者ID> [--confirm]",
+    "search <學號、教職員編號、姓名、Email 或 ID 關鍵字>",
+    "history <使用者ID>",
+    "<disable|enable|logout|reset-password> <使用者ID> [--confirm]"
+].map(args => adminCommand("user") + " -- " + args).join("\n");
 const labels = {
     approve: "核准註冊申請", reject: "退回註冊申請", expire: "清理過期申請", disable: "停用帳號",
     enable: "恢復帳號", logout: "強制登出", "reset-password": "重設密碼"

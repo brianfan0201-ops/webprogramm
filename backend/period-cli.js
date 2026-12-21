@@ -2,6 +2,7 @@
 
 const { connectDatabase, ensureIndexes, reportError } = require("./database");
 const { changePeriod, getPeriods, schedule } = require("./periods");
+const adminCommand = require("./admin-command");
 
 function display(label, period) {
     const format = date => date.toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
@@ -15,7 +16,7 @@ async function main() {
     if (kind === "status" ? action !== undefined :
         !["create", "select"].includes(kind) || !["open", "close", "schedule"].includes(action) ||
         (action === "schedule" ? ![2, 3].includes(args.length) : args.length !== 0)) {
-        throw new RangeError('用法：npm run period -- status 或 <create|select> <open|close|schedule "開始" "結束" [間隔天數]>');
+        throw new RangeError('用法：' + adminCommand("period") + ' -- status 或 <create|select> <open|close|schedule "開始" "結束" [間隔天數]>');
     }
     const range = action === "schedule" ? schedule(...args) : undefined;
     const { client, db } = await connectDatabase();

@@ -199,7 +199,7 @@ async function ensureIndexes(db) {
 // 驅動程式的完整錯誤可能含有連線資訊，終端機只顯示排查提示。
 function reportError(error) {
     if (error.message === "MISSING_URI" || error.name === "MongoParseError") {
-        console.error("請在根目錄 .env 填入完整的 MONGODB_URI，並替換連線字串中的帳號與密碼。");
+        console.error("請檢查目前環境的 MONGODB_URI 是否完整，並替換連線字串中的帳號與密碼。");
     } else if (error.syscall === "querySrv" || error.syscall === "queryTxt") {
         console.error("無法解析 Atlas DNS，請確認網路與主機名稱，或在 Atlas 關閉 SRV Connection String 後改用標準連線字串。");
     } else if ([13, 18, 8000].includes(error.code)) {
