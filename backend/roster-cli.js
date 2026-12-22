@@ -36,9 +36,13 @@ async function main() {
     const [action, input, studentId, flag] = args;
     if (!action || action === "help") return console.log(usage);
     const change = ["withdraw", "remove"].includes(action);
-    if (!(action === "courses" && args.length === 1 ||
-        action === "list" && args.length === 2 ||
-        change && studentId && (args.length === 3 || args.length === 4 && flag === "--confirm"))) {
+    let valid = false;
+    if (action === "courses") valid = args.length === 1;
+    else if (action === "list") valid = args.length === 2;
+    else if (change && studentId) {
+        valid = args.length === 3 || (args.length === 4 && flag === "--confirm");
+    }
+    if (!valid) {
         throw new RangeError(usage);
     }
 
@@ -49,7 +53,11 @@ async function main() {
             const rows = await courses.find({}, { projection: { number: 1, name: 1, studentIds: 1 } })
                 .sort({ number: 1 }).toArray();
             // 從各課程取出課號與課名，按修課名單長度列出人數。
-            console.table(rows.map(row => ({ 課號: row.number, 課名: row.name, 修課人數: row.studentIds.length })));
+            const list = [];
+            for (const row of rows) {
+                list.push({ 課號: row.number, 課名: row.name, 修課人數: row.studentIds.length });
+            }
+            console.table(list);
             return;
         }
         const course = await courses.findOne({ number: input.trim().toUpperCase() });

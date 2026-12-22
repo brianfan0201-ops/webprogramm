@@ -77,10 +77,12 @@ function showPanel(form) {
     nameForm.reset();
     passwordForm.reset();
     error.textContent = status.textContent = "";
-    summary.hidden = !!form;
+    summary.hidden = Boolean(form);
     nameForm.hidden = form !== nameForm;
     passwordForm.hidden = form !== passwordForm;
-    title.textContent = form === nameForm ? "修改姓名" : form === passwordForm ? "修改密碼" : "個人帳號";
+    if (form === nameForm) title.textContent = "修改姓名";
+    else if (form === passwordForm) title.textContent = "修改密碼";
+    else title.textContent = "個人帳號";
     dialog.scrollTop = 0;
 }
 
@@ -96,9 +98,12 @@ export function openAccount(user) {
     number.textContent = user.staffNumber || user.studentNumber || "";
     label.textContent = user.role === "teacher" ? "教職員編號" : "學號";
     label.hidden = number.hidden = !number.textContent;
-    const date = user.createdAt
-        ? new Date(user.createdAt).toLocaleDateString("zh-TW", { timeZone: "Asia/Taipei" }) : "無紀錄";
-    dialog.querySelector("#profile-date").textContent = date + (user.createdAtEstimated ? "（推估）" : "");
+    let date = "無紀錄";
+    if (user.createdAt) {
+        date = new Date(user.createdAt).toLocaleDateString("zh-TW", { timeZone: "Asia/Taipei" });
+    }
+    if (user.createdAtEstimated) date += "（推估）";
+    dialog.querySelector("#profile-date").textContent = date;
     if (!dialog.open) dialog.showModal();
 }
 
@@ -119,7 +124,8 @@ for (const form of [nameForm, passwordForm]) {
     // 取消編輯時回到帳號摘要，將焦點移回對應的編輯按鈕。
     form.querySelector('button[type="button"]').addEventListener("click", () => {
         showPanel();
-        (form === nameForm ? editName : editPassword).focus();
+        if (form === nameForm) editName.focus();
+        else editPassword.focus();
     });
 }
 // 點擊關閉按鈕時呼叫對話框的關閉方法。
@@ -150,7 +156,7 @@ async function save(action, data) {
         }
         if (result.user) {
             updateProfile(result.user);
-            authChanges?.postMessage("profile");
+            notifyAuthChange("profile");
         }
         openAccount(getCurrentUser());
         status.textContent = action === "name" ? "姓名已更新。" : "密碼已更新，其他裝置已登出。";
@@ -182,7 +188,7 @@ passwordForm.addEventListener("submit", event => {
     event.preventDefault();
     if (saving) return;
     error.textContent = "";
-    const fields = Object.fromEntries(new FormData(passwordForm));
+    const fields = readFormFields(passwordForm);
     if (!fields.newPassword.trim()) {
         error.textContent = "新密碼不能全為空白。";
     } else if (fields.newPassword !== fields.confirmPassword) {

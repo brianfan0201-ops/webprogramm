@@ -36,11 +36,21 @@ function publicUser({ id, name, email, role }) {
 // 在公開資料補上建立日期，並依角色附上學號或教職員編號。
 function profile(user) {
     // 舊帳號沒有 createdAt，僅能從 MongoDB 的 ObjectId 推估建立日期。
-    const createdAt = user.createdAt || user._id?.getTimestamp?.() || null;
-    const result = { ...publicUser(user), createdAt, createdAtEstimated: !user.createdAt && !!createdAt };
+    const result = publicUser(user);
+    result.createdAt = user.createdAt || null;
+    if (!result.createdAt && user._id && typeof user._id.getTimestamp === "function") {
+        result.createdAt = user._id.getTimestamp() || null;
+    }
+    result.createdAtEstimated = !user.createdAt && Boolean(result.createdAt);
     if (user.role === "student" && user.studentNumber) result.studentNumber = user.studentNumber;
     if (user.role === "teacher" && user.staffNumber) result.staffNumber = user.staffNumber;
     return result;
+}
+
+// 舊帳號和舊登入紀錄沒有密碼版本，統一視為第 0 版。
+function passwordVersionOf(record) {
+    if (record.passwordVersion === undefined || record.passwordVersion === null) return 0;
+    return record.passwordVersion;
 }
 
 // 去除姓名前後空白後，確認長度介於 1 到 50 字元。
@@ -70,7 +80,10 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
     // 本機 HTTP 不強制轉向 HTTPS，僅安全連線送出 HSTS。
     const hsts = helmet.strictTransportSecurity();
     // 僅在安全連線套用 HSTS，其餘請求直接放行。
-    app.use((req, res, next) => req.secure ? hsts(req, res, next) : next());
+    app.use((req, res, next) => {
+        if (req.secure) return hsts(req, res, next);
+        next();
+    });
     // 禁止快取 API 回應，啟用 HTTPS 限制時拒絕不安全的連線。
     app.use("/api", (req, res, next) => {
         res.set("Cache-Control", "no-store");
@@ -125,18 +138,21 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
             name: name.trim(),
             email: email.trim().toLowerCase(),
             role,
-            [role === "teacher" ? "staffNumber" : "studentNumber"]: number.trim().toUpperCase(),
             reviewStatus: "pending",
             disabled: true,
             createdAt: new Date(),
             passwordHash: await hashPassword(password)
         };
+        const normalizedNumber = number.trim().toUpperCase();
+        if (role === "teacher") user.staffNumber = normalizedNumber;
+        else user.studentNumber = normalizedNumber;
         user.reviewExpiresAt = new Date(user.createdAt.getTime() + REVIEW_MS);
         try {
             // 由唯一索引攔截同時送達的重複 Email 或學號。
             await users.insertOne(user);
         } catch (error) {
-            if (error.code === 11000 && (error.keyPattern?.email || error.keyPattern?.studentNumber || error.keyPattern?.staffNumber)) {
+            const key = error.keyPattern;
+            if (error.code === 11000 && key && (key.email || key.studentNumber || key.staffNumber)) {
                 return res.status(409).json({ success: false, message: "Email 或編號已註冊或正在審核中。如有疑問請聯絡管理員。" });
             }
             throw error;
@@ -151,7 +167,7 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
         const expiresAt = temporaryUntil || new Date(now + SESSION_MS);
         const absoluteExpiresAt = temporaryUntil || new Date(now + ABSOLUTE_MS);
         await sessions.insertOne({
-            _id: sessionId(token), userId, passwordVersion, expiresAt, absoluteExpiresAt, resetOnly: !!temporaryUntil
+            _id: sessionId(token), userId, passwordVersion, expiresAt, absoluteExpiresAt, resetOnly: Boolean(temporaryUntil)
         }, { session });
         return { token, expiresAt, absoluteExpiresAt };
     }
@@ -221,7 +237,7 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
         }
         if (previous) await sessions.deleteOne({ _id: previous });
         await db.collection("loginFailures").deleteOne({ _id: key });
-        sendSession(req, res, await issueSession(user.id, user.passwordVersion ?? 0));
+        sendSession(req, res, await issueSession(user.id, passwordVersionOf(user)));
         res.json({ success: true, user: publicUser(user) });
     });
 
@@ -242,13 +258,13 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
         // 改密碼時若同時有人用舊密碼登入，較晚寫入的舊版憑證也不能使用。
         if (!user || !["teacher", "student"].includes(user.role)) return rejectSession(res);
         if (user.disabled || user.reviewStatus === "pending") return rejectSession(res, "disabled");
-        if ((session.passwordVersion ?? 0) !== (user.passwordVersion ?? 0) ||
-            !!session.resetOnly !== !!user.temporaryUntil) {
+        if (passwordVersionOf(session) !== passwordVersionOf(user) ||
+            Boolean(session.resetOnly) !== Boolean(user.temporaryUntil)) {
             return rejectSession(res, user.sessionReason || "password_changed");
         }
         req.accountSession = session;
         req.user = profile(user);
-        req.passwordVersion = user.passwordVersion ?? 0;
+        req.passwordVersion = passwordVersionOf(user);
         next();
     }
 
@@ -315,7 +331,7 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
             return res.status(400).json({ success: false, message });
         }
         const user = await users.findOne({ id: req.user.id }, { projection: { passwordHash: 1, passwordVersion: 1 } });
-        if (!user || (user.passwordVersion ?? 0) !== req.passwordVersion) {
+        if (!user || passwordVersionOf(user) !== req.passwordVersion) {
             return rejectSession(res);
         }
         if (reset && await verifyPassword(newPassword, user.passwordHash)) {

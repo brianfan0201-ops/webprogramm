@@ -67,8 +67,12 @@ async function recordFailure(db, key) {
 
 // 查詢或累計登入失敗次數，若達上限且尚未解鎖便回報等待時間。
 async function loginBlocked(db, key, res, failed = false) {
-    const entry = failed ? await recordFailure(db, key)
-        : await db.collection("loginFailures").findOne({ _id: key });
+    let entry;
+    if (failed) {
+        entry = await recordFailure(db, key);
+    } else {
+        entry = await db.collection("loginFailures").findOne({ _id: key });
+    }
     if (!entry || entry.count < FAILURES || entry.expiresAt <= new Date()) return false;
     retryLater(res, entry.expiresAt, "登入失敗次數過多，已暫停登入。");
     return true;

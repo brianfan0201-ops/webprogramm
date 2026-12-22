@@ -73,6 +73,20 @@ function uploadFile(bucket, body, details, metadata) {
     });
 }
 
+// 舊資料可能沒有附件欄位，沒有附件時回傳空清單。
+function submissionFilesOf(record) {
+    if (!record || !record.files) return [];
+    return record.files;
+}
+
+function attachmentIds(record) {
+    const ids = [];
+    for (const file of submissionFilesOf(record)) {
+        if (ObjectId.isValid(file.id)) ids.push(new ObjectId(file.id));
+    }
+    return ids;
+}
+
 // 將學號切成數字與文字逐段比較，讓數字段依實際數值排序。
 function studentNumberComparator(left, right) {
     const a = String(left || "").trim().toUpperCase();
@@ -85,8 +99,10 @@ function studentNumberComparator(left, right) {
             if (leftNumber > rightNumber) return 1;
         } catch {}
     }
-    const leftParts = a.match(/\d+|\D+/g) || [];
-    const rightParts = b.match(/\d+|\D+/g) || [];
+    let leftParts = a.match(/\d+|\D+/g);
+    let rightParts = b.match(/\d+|\D+/g);
+    if (!leftParts) leftParts = [];
+    if (!rightParts) rightParts = [];
     const length = Math.max(leftParts.length, rightParts.length);
     for (let index = 0; index < length; index++) {
         const leftPart = leftParts[index] || "";
@@ -152,7 +168,8 @@ function createAssignmentRouter(db) {
 
     // 比對修課名單與學生帳號，取得可列入繳交統計的學生識別碼。
     async function getEligibleStudentIds(course) {
-        const enrolledIds = [...new Set(Array.isArray(course.studentIds) ? course.studentIds : [])];
+        if (!Array.isArray(course.studentIds)) return [];
+        const enrolledIds = Array.from(new Set(course.studentIds));
         if (!enrolledIds.length) return [];
         const students = await users.find({
             id: { $in: enrolledIds },
@@ -161,7 +178,9 @@ function createAssignmentRouter(db) {
             projection: { _id: 0, id: 1 }
         }).toArray();
         // 取出查到的學生識別碼，透過集合排除重複值。
-        return [...new Set(students.map(student => student.id))];
+        const ids = new Set();
+        for (const student of students) ids.add(student.id);
+        return Array.from(ids);
     }
 
     // 依角色比對授課教師或修課名單，僅查詢有權存取的課程。
@@ -206,42 +225,45 @@ function createAssignmentRouter(db) {
         ]);
         // 收集課程內的作業識別碼，限定繳交統計的範圍。
         const ids = rows.map(row => row.id);
-        const counts = ids.length ? await submissions.aggregate([
-            {
-                $match: {
-                    assignmentId: { $in: ids },
-                    courseId: course.id,
-                    studentId: { $in: eligibleStudentIds },
-                    submissionId: { $type: "string", $ne: "" },
-                    status: "submitted",
-                    submittedAt: { $type: "date" }
-                }
-            },
-            { $group: { _id: "$assignmentId", studentIds: { $addToSet: "$studentId" } } },
-            { $project: { submittedCount: { $size: "$studentIds" }, studentIds: 1 } }
-        ]).toArray() : [];
+        let counts = [];
+        if (ids.length > 0) {
+            counts = await submissions.aggregate([
+                {
+                    $match: {
+                        assignmentId: { $in: ids },
+                        courseId: course.id,
+                        studentId: { $in: eligibleStudentIds },
+                        submissionId: { $type: "string", $ne: "" },
+                        status: "submitted",
+                        submittedAt: { $type: "date" }
+                    }
+                },
+                { $group: { _id: "$assignmentId", studentIds: { $addToSet: "$studentId" } } },
+                { $project: { submittedCount: { $size: "$studentIds" }, studentIds: 1 } }
+            ]).toArray();
+        }
         // 用作業識別碼索引統計結果，方便逐筆查詢繳交人數。
-        const stats = new Map(counts.map(row => [row._id, row]));
-        res.json({
-            success: true,
-            memberCount: eligibleStudentIds.length,
-            // 將繳交人數和登入學生是否已繳交的標記加入作業資料。
-            assignments: rows.map(row => {
-                const count = stats.get(row.id);
-                return {
-                    ...row,
-                    submittedCount: count?.submittedCount || 0,
-                    submitted: req.user.role === "student" && !!count?.studentIds.includes(req.user.id)
-                };
-            })
-        });
+        const stats = new Map();
+        for (const count of counts) stats.set(count._id, count);
+
+        for (const row of rows) {
+            const count = stats.get(row.id);
+            row.submittedCount = 0;
+            row.submitted = false;
+            if (count) {
+                row.submittedCount = count.submittedCount;
+                if (req.user.role === "student") {
+                    row.submitted = count.studentIds.includes(req.user.id);
+                }
+            }
+        }
+        res.json({ success: true, memberCount: eligibleStudentIds.length, assignments: rows });
     });
 
     // 驗證作業欄位、配分、期限及授課權限，再建立作業。
     router.post("/", async (req, res) => {
         if (req.user.role !== "teacher") return fail(res, 403, "只有教師可以發布作業。");
-        const { courseId, title, description, dueAt } = req.body || {};
-        const maxScore = req.body?.maxScore === undefined ? 100 : req.body.maxScore;
+        const { courseId, title, description, dueAt, maxScore = 100 } = req.body || {};
         if (typeof courseId !== "string" || !courseId) return fail(res, 400, "請指定課程。");
         if (typeof title !== "string" || !title.trim() || title.trim().length > 100) {
             return fail(res, 400, "作業標題為 1 至 100 字。");
@@ -347,8 +369,8 @@ function createAssignmentRouter(db) {
         if (new Date(assignment.dueAt) <= new Date()) {
             return fail(res, 409, "作業已截止，無法修改草稿。");
         }
-        const text = typeof req.body?.text === "string" ? req.body.text.trim() : null;
-        if (text === null) return fail(res, 400, "請提供草稿文字內容。");
+        if (!req.body || typeof req.body.text !== "string") return fail(res, 400, "請提供草稿文字內容。");
+        const text = req.body.text.trim();
         if (text.length > 5000) return fail(res, 400, "文字內容最多 5000 字。");
         const now = new Date();
         const draft = await ensureActiveDraft(assignment, course, req.user, now);
@@ -389,8 +411,8 @@ function createAssignmentRouter(db) {
         if (new Date(assignment.dueAt) <= new Date()) {
             return fail(res, 409, "作業已截止，無法修改正式繳交內容。");
         }
-        const text = typeof req.body?.text === "string" ? req.body.text.trim() : null;
-        if (text === null) return fail(res, 400, "請提供正式繳交說明。");
+        if (!req.body || typeof req.body.text !== "string") return fail(res, 400, "請提供正式繳交說明。");
+        const text = req.body.text.trim();
         if (text.length > 5000) return fail(res, 400, "文字內容最多 5000 字。");
         const now = new Date();
         await pendingSubmissions.updateOne(
@@ -421,24 +443,31 @@ function createAssignmentRouter(db) {
         if (new Date(assignment.dueAt) <= new Date()) {
             return fail(res, 409, "作業已截止，無法繳交。");
         }
-        if (req.body?.text !== undefined && typeof req.body.text !== "string") {
+        let body = req.body;
+        if (!body) body = {};
+        if (body.text !== undefined && typeof body.text !== "string") {
             return fail(res, 400, "正式繳交說明格式無效。");
         }
-        if (req.body?.fileIds !== undefined && !Array.isArray(req.body.fileIds)) {
+        if (body.fileIds !== undefined && !Array.isArray(body.fileIds)) {
             return fail(res, 400, "正式繳交檔案資料無效。");
         }
-        const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
-        const suppliedRequestId = req.body?.requestId;
-        const requestId = typeof suppliedRequestId === "string" && suppliedRequestId
-            ? suppliedRequestId
-            : randomUUID();
-        const fileIds = Array.isArray(req.body?.fileIds) ? req.body.fileIds : [];
+        let text = "";
+        if (body.text) text = body.text.trim();
+        let requestId = body.requestId;
+        if (typeof requestId !== "string" || !requestId) requestId = randomUUID();
+        let fileIds = body.fileIds;
+        if (!fileIds) fileIds = [];
         if (text.length > 5000) return fail(res, 400, "文字內容最多 5000 字。");
         if (requestId.length > 100) return fail(res, 400, "提交識別碼無效。");
         // 逐一驗證檔案識別碼格式，再用集合檢查是否重複。
-        if (fileIds.some(id => typeof id !== "string" || !ObjectId.isValid(id)) ||
-            new Set(fileIds).size !== fileIds.length) {
-            return fail(res, 400, "正式繳交檔案資料無效，請重新選擇檔案。");
+        const seenIds = new Set();
+        const objectIds = [];
+        for (const id of fileIds) {
+            if (typeof id !== "string" || !ObjectId.isValid(id) || seenIds.has(id)) {
+                return fail(res, 400, "正式繳交檔案資料無效，請重新選擇檔案。");
+            }
+            seenIds.add(id);
+            objectIds.push(new ObjectId(id));
         }
 
         const now = new Date();
@@ -479,31 +508,35 @@ function createAssignmentRouter(db) {
                 const draft = await drafts.findOne({
                     assignmentId: assignment.id, studentId: req.user.id, status: "draft"
                 }, { sort: { updatedAt: -1 }, session });
-                const submittedFiles = fileIds.length ? await submissionFiles.find({
-                    // 將識別碼轉為 ObjectId，查詢本次選取的待提交檔案。
-                    _id: { $in: fileIds.map(id => new ObjectId(id)) },
-                    "metadata.kind": "submission",
-                    "metadata.status": "pending",
-                    "metadata.assignmentId": assignment.id,
-                    "metadata.studentId": req.user.id
-                }, { session }).toArray() : [];
+                let submittedFiles = [];
+                if (objectIds.length > 0) {
+                    submittedFiles = await submissionFiles.find({
+                        _id: { $in: objectIds },
+                        "metadata.kind": "submission",
+                        "metadata.status": "pending",
+                        "metadata.assignmentId": assignment.id,
+                        "metadata.studentId": req.user.id
+                    }, { session }).toArray();
+                }
                 if (submittedFiles.length !== fileIds.length) return { invalidFiles: true };
 
-                const draftText = draft?.text || "";
-                const draftFiles = draft?.files || [];
+                const draftFiles = submissionFilesOf(draft);
+                let draftText = "";
+                let draftId = null;
+                let draftSnapshot = null;
+                if (draft) {
+                    draftText = draft.text || "";
+                    draftId = draft.draftId || null;
+                    draftSnapshot = { draftId: draft.draftId, text: draftText, files: draftFiles, capturedAt: now };
+                }
                 if (!text && !fileIds.length && !draftText && !draftFiles.length) return { empty: true };
 
                 const submission = {
                     id: submissionId,
                     submissionId,
                     requestId,
-                    draftId: draft?.draftId || null,
-                    draftSnapshot: draft ? {
-                        draftId: draft.draftId,
-                        text: draftText,
-                        files: draftFiles,
-                        capturedAt: now
-                    } : null,
+                    draftId,
+                    draftSnapshot,
                     assignmentId: assignment.id,
                     courseId: course.id,
                     studentId: req.user.id,
@@ -525,8 +558,7 @@ function createAssignmentRouter(db) {
                 await submissions.insertOne(submission, { session });
                 if (fileIds.length) {
                     await db.collection("submissionFiles.files").updateMany(
-                        // 轉換檔案識別碼，批次將本次附件標為已提交。
-                        { _id: { $in: fileIds.map(id => new ObjectId(id)) } },
+                        { _id: { $in: objectIds } },
                         { $set: { "metadata.status": "submitted", "metadata.submissionId": submissionId } },
                         { session }
                     );
@@ -538,9 +570,7 @@ function createAssignmentRouter(db) {
                         { session }
                     );
                     // 收集草稿附件的識別碼，準備連結正式繳交紀錄。
-                    const draftFileIds = draftFiles.map(file => file.id)
-                        // 排除無效值後轉成 ObjectId，供批次更新檔案關聯。
-                        .filter(ObjectId.isValid).map(id => new ObjectId(id));
+                    const draftFileIds = attachmentIds(draft);
                     if (draftFileIds.length) {
                         await db.collection("submissionFiles.files").updateMany(
                             { _id: { $in: draftFileIds } },
@@ -588,19 +618,12 @@ function createAssignmentRouter(db) {
         if (new Date(assignment.dueAt) <= new Date()) {
             return fail(res, 409, "作業已截止，無法刪除繳交紀錄。");
         }
-        const row = await submissions.findOne({
-            assignmentId: assignment.id,
-            studentId: req.user.id,
-            ...(submissionId ? { submissionId } : {})
-        }, { sort: { submittedAt: -1 } });
+        const filter = { assignmentId: assignment.id, studentId: req.user.id };
+        if (submissionId) filter.submissionId = submissionId;
+        const row = await submissions.findOne(filter, { sort: { submittedAt: -1 } });
         if (!row) return fail(res, 404, "找不到自己的繳交紀錄。");
 
-        const fileIds = (row.files || [])
-            // 取出正式附件識別碼，限定要清除的檔案範圍。
-            .map(file => file.id)
-            .filter(ObjectId.isValid)
-            // 將有效識別碼轉成 ObjectId，供刪除檔案與分塊資料。
-            .map(id => new ObjectId(id));
+        const fileIds = attachmentIds(row);
         // 將刪除繳交、清除正式附件與還原草稿放在同一筆交易中。
         await db.client.withSession(session => session.withTransaction(async () => {
             await submissions.deleteOne({ submissionId: row.submissionId }, { session });
@@ -623,12 +646,7 @@ function createAssignmentRouter(db) {
                     },
                     { session }
                 );
-                const draftFileIds = (row.draftSnapshot?.files || [])
-                    // 從繳交快照取出草稿檔案識別碼，保留原檔供後續編輯。
-                    .map(file => file.id)
-                    .filter(ObjectId.isValid)
-                    // 轉成 ObjectId，供批次解除草稿檔案與繳交紀錄的關聯。
-                    .map(id => new ObjectId(id));
+                const draftFileIds = attachmentIds(row.draftSnapshot);
                 if (draftFileIds.length) {
                     await db.collection("submissionFiles.files").updateMany(
                         { _id: { $in: draftFileIds } },
@@ -687,7 +705,7 @@ function createAssignmentRouter(db) {
         if (!ObjectId.isValid(req.params.fileId)) return fail(res, 404, "找不到草稿檔案。");
         const draft = await getActiveDraft(assignment.id, req.user.id);
         // 用路徑指定的識別碼比對草稿附件，避免刪除其他檔案。
-        const file = (draft?.files || []).find(item => item.id === req.params.fileId);
+        const file = submissionFilesOf(draft).find(item => item.id === req.params.fileId);
         if (!file) return fail(res, 404, "找不到尚未繳交的草稿檔案。");
         await submissionFiles.delete(new ObjectId(file.id));
         await drafts.updateOne(
@@ -715,22 +733,34 @@ function createAssignmentRouter(db) {
         if (req.user.role === "student") filter.studentId = req.user.id;
         const rows = await submissions.find(filter).sort({ submittedAt: -1, _id: -1 }).toArray();
         // 教師查詢全班，學生則從本人繳交紀錄取出不重複的學生識別碼。
-        const memberIds = req.user.role === "teacher"
-            ? eligibleStudentIds
-            : [...new Set(rows.map(row => row.studentId))];
+        let memberIds = eligibleStudentIds;
+        if (req.user.role !== "teacher") {
+            const ids = new Set();
+            for (const row of rows) ids.add(row.studentId);
+            memberIds = Array.from(ids);
+        }
         const members = await users.find({ id: { $in: memberIds }, role: "student" }, {
             projection: { _id: 0, id: 1, name: 1, studentNumber: 1 }
         }).toArray();
         // 依學生識別碼建立對照表，用於查找姓名與學號。
-        const names = new Map(members.map(member => [member.id, member]));
-        // 補入目前姓名與學號，並為缺少的附件和草稿快照設定預設值。
-        const submissionsView = rows.map(row => ({
-            ...row,
-            studentName: names.get(row.studentId)?.name || row.studentName,
-            studentNumber: names.get(row.studentId)?.studentNumber || "",
-            files: row.files || [],
-            draftSnapshot: row.draftSnapshot || null
-        }));
+        const names = new Map();
+        for (const member of members) names.set(member.id, member);
+
+        const submissionsView = [];
+        for (const row of rows) {
+            const member = names.get(row.studentId);
+            let studentName = row.studentName;
+            let studentNumber = "";
+            if (member && member.name) studentName = member.name;
+            if (member && member.studentNumber) studentNumber = member.studentNumber;
+            submissionsView.push({
+                ...row,
+                studentName,
+                studentNumber,
+                files: submissionFilesOf(row),
+                draftSnapshot: row.draftSnapshot || null
+            });
+        }
         if (req.user.role === "teacher") {
             // 先按學號排列繳交紀錄，學號相同時再比較姓名。
             submissionsView.sort((left, right) => {
@@ -738,24 +768,27 @@ function createAssignmentRouter(db) {
                 if (numberResult !== 0) return numberResult;
                 return String(left.studentName).localeCompare(String(right.studentName), "zh-Hant");
             });
+            // 紀錄已按時間由新到舊排列，同一筆繳交只計算一次。
             const submissionsByStudent = new Map();
             for (const submission of submissionsView) {
-                const studentSubmissions = submissionsByStudent.get(submission.studentId) || new Map();
-                if (!studentSubmissions.has(submission.submissionId)) {
-                    studentSubmissions.set(submission.submissionId, submission);
+                let summary = submissionsByStudent.get(submission.studentId);
+                if (!summary) {
+                    summary = { ids: new Set(), latest: submission.submittedAt };
+                    submissionsByStudent.set(submission.studentId, summary);
                 }
-                submissionsByStudent.set(submission.studentId, studentSubmissions);
+                summary.ids.add(submission.submissionId);
             }
-            // 依學生統計去重後的繳交次數，並標示最近繳交時間與狀態。
-            const students = members.map(student => {
-                const studentSubmissions = submissionsByStudent.get(student.id) || new Map();
-                return {
-                    ...student,
-                    submitted: studentSubmissions.size > 0,
-                    submittedAt: studentSubmissions.values().next().value?.submittedAt || null,
-                    submissionCount: studentSubmissions.size
-                };
-            });
+            const students = [];
+            for (const student of members) {
+                const summary = submissionsByStudent.get(student.id);
+                let submittedAt = null;
+                let submissionCount = 0;
+                if (summary) {
+                    submittedAt = summary.latest || null;
+                    submissionCount = summary.ids.size;
+                }
+                students.push({ ...student, submitted: submissionCount > 0, submittedAt, submissionCount });
+            }
             // 先按學號再按姓名排序，產生教師查看的學生名單。
             students.sort((left, right) => {
                 const numberResult = studentNumberComparator(left.studentNumber, right.studentNumber);
@@ -828,25 +861,29 @@ function createAssignmentRouter(db) {
             submittedAt: { $type: "date" }
         }).sort({ submittedAt: -1, _id: -1 }).toArray();
         // 以繳交識別碼建立對照表，合併重複的繳交紀錄。
-        const uniqueRows = [...new Map(rows.map(row => [row.submissionId, row])).values()];
-        const attemptNumbers = new Map(
-            // 反轉紀錄順序，從最早一次開始依序編號。
-            [...uniqueRows].reverse().map((row, index) => [row.submissionId, index + 1])
-        );
+        const uniqueRows = new Map();
+        for (const row of rows) uniqueRows.set(row.submissionId, row);
+
+        // 最新的紀錄在前，所以從總次數往回編號。
+        const history = [];
+        let attemptNumber = uniqueRows.size;
+        for (const row of uniqueRows.values()) {
+            history.push({
+                submissionId: row.submissionId,
+                attemptNumber,
+                submittedAt: row.submittedAt,
+                text: row.text || "",
+                files: submissionFilesOf(row),
+                draftSnapshot: row.draftSnapshot || null
+            });
+            attemptNumber--;
+        }
         res.json({
             success: true,
             assignment: { id: assignment.id, title: assignment.title, courseId: course.id },
             student,
-            submissionCount: uniqueRows.length,
-            // 將繳交次序、時間、正式內容與草稿快照整理成歷史紀錄。
-            submissions: uniqueRows.map(row => ({
-                submissionId: row.submissionId,
-                attemptNumber: attemptNumbers.get(row.submissionId),
-                submittedAt: row.submittedAt,
-                text: row.text || "",
-                files: row.files || [],
-                draftSnapshot: row.draftSnapshot || null
-            }))
+            submissionCount: history.length,
+            submissions: history
         });
     });
 
@@ -860,7 +897,8 @@ function createAssignmentRouter(db) {
         ]);
         const file = assignmentRows[0] || submissionRows[0];
         if (!file) return fail(res, 404, "找不到檔案。");
-        const metadata = file.metadata || {};
+        let metadata = file.metadata;
+        if (!metadata) metadata = {};
         const { assignment, course } = await getAccessibleAssignment(metadata.assignmentId, req.user);
         if (!assignment || !course || metadata.courseId !== course.id) {
             return fail(res, 404, "找不到檔案，或你沒有查看權限。");
@@ -870,34 +908,29 @@ function createAssignmentRouter(db) {
             return fail(res, 404, "找不到檔案，或你沒有查看權限。");
         }
         if (metadata.kind === "submission" && req.user.role === "teacher") {
-            if (!(course.studentIds || []).includes(metadata.studentId)) {
+            if (!course.studentIds || !course.studentIds.includes(metadata.studentId)) {
                 return fail(res, 404, "找不到檔案，或你沒有查看權限。");
             }
             const fileId = file._id.toString();
-            const linkedSubmission = metadata.status === "submitted"
-                ? await submissions.findOne({
-                    assignmentId: assignment.id,
-                    courseId: course.id,
-                    studentId: metadata.studentId,
-                    status: "submitted",
-                    ...(metadata.submissionId ? { submissionId: metadata.submissionId } : {}),
-                    "files.id": fileId
-                })
-                : metadata.status === "draft" && metadata.linkedSubmissionId
-                    ? await submissions.findOne({
-                    submissionId: metadata.linkedSubmissionId,
-                    assignmentId: assignment.id,
-                    courseId: course.id,
-                    studentId: metadata.studentId,
-                    status: "submitted"
-                })
-                    : null;
-            // 逐一比對正式附件或草稿快照，確認繳交紀錄確實引用此檔案。
-            const referencedBySubmission = linkedSubmission &&
-                (metadata.status === "submitted"
-                    ? linkedSubmission.files
-                    : linkedSubmission.draftSnapshot?.files
-                )?.some(item => item.id === fileId);
+            const filter = {
+                assignmentId: assignment.id,
+                courseId: course.id,
+                studentId: metadata.studentId,
+                status: "submitted"
+            };
+            let referencedFiles = [];
+            if (metadata.status === "submitted") {
+                filter["files.id"] = fileId;
+                if (metadata.submissionId) filter.submissionId = metadata.submissionId;
+                const linkedSubmission = await submissions.findOne(filter);
+                referencedFiles = submissionFilesOf(linkedSubmission);
+            } else if (metadata.status === "draft" && metadata.linkedSubmissionId) {
+                filter.submissionId = metadata.linkedSubmissionId;
+                const linkedSubmission = await submissions.findOne(filter);
+                if (linkedSubmission) referencedFiles = submissionFilesOf(linkedSubmission.draftSnapshot);
+            }
+            // 即使已查到繳交紀錄，仍要確認檔案確實在正式附件或草稿快照內。
+            const referencedBySubmission = referencedFiles.some(item => item.id === fileId);
             if (!referencedBySubmission) {
                 return fail(res, 404, "找不到檔案，或你沒有查看權限。");
             }

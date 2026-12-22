@@ -17,7 +17,8 @@ async function gradingRequest(path, method = "GET", data) {
         throw new Error("無法連線到成績服務，請確認伺服器已啟動並重新整理頁面。");
     }
     if (response.status === 401 || result.mustChangePassword) {
-        endSession(result.mustChangePassword ? "reset_required" : result.reason);
+        if (result.mustChangePassword) endSession("reset_required");
+        else endSession(result.reason);
         throw new Error("請重新登入。");
     }
     if (!response.ok || !result.success) throw new Error(result.message || "成績服務暫時無法使用。");

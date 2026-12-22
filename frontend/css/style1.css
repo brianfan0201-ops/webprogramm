@@ -1,0 +1,324 @@
+/* MiniClass 簡易版，可直接替換 style.css。 */
+:root {
+    --paper: #f3f7f4;
+    --sheet: #fff;
+    --ink: #20332b;
+    --muted: #53665c;
+    --pine: #236748;
+    --deep: #154b34;
+    --mist: #e4f2e9;
+    --line: #c9d9cf;
+    --rule: #82998b;
+    --rust: #962f25;
+    --blush: #fff1ee;
+    --serif: Georgia, "Noto Serif TC", "Songti TC", "新細明體", PMingLiU, serif;
+    --display: Georgia, "標楷體", DFKai-SB, "Kaiti TC", var(--serif);
+    --pad: 1.25rem;
+    --radius: 5px;
+    /* 作業頁的共用設定 */
+    --gold: var(--pine);
+    --shadow: none;
+    --ease: ease;
+}
+
+* { box-sizing: border-box; }
+[hidden], .logo-placeholder, #menu-toggle-btn:disabled { display: none !important; }
+
+body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 1rem/1.7 var(--serif);
+    letter-spacing: .03em;
+    line-break: strict;
+    overflow-wrap: anywhere;
+    text-autospace: ideograph-alpha ideograph-numeric;
+    text-spacing-trim: space-all;
+}
+
+h1, h2, h3, h4 {
+    margin: 0 0 .5rem;
+    color: var(--deep);
+    font-family: var(--display);
+    line-height: 1.4;
+}
+
+h1 { font-size: 1.75rem; }
+h2 { font-size: 1.35rem; }
+h3, h4 { font-size: 1.1rem; }
+p, dl, dd { margin: 0; }
+a, summary { color: var(--pine); text-underline-offset: .2em; }
+a:hover { color: var(--deep); }
+summary { cursor: pointer; }
+details { margin: .75rem 0; }
+:focus-visible { outline: 2px solid var(--deep); outline-offset: 3px; }
+
+/* 頁首和導覽 */
+.skip-link {
+    position: absolute;
+    top: -5rem;
+    padding: .5rem;
+    background: white;
+}
+
+.skip-link:focus { top: .5rem; }
+
+.header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .75rem;
+    padding: .85rem max(4%, (100% - 64rem) / 2);
+    background: var(--pine);
+    color: white;
+}
+
+.brand, .header h1 {
+    color: white;
+    font: bold 1.75rem/1.3 var(--display);
+    text-decoration: none;
+    margin: 0 auto 0 0;
+}
+
+.header :focus-visible { outline-color: white; }
+.sidebar { background: white; border-bottom: 1px solid var(--line); }
+.sidebar ul {
+    display: flex;
+    flex-wrap: wrap;
+    width: min(92%, 64rem);
+    margin: auto;
+    padding: 0;
+    list-style: none;
+}
+
+.nav-link {
+    display: block;
+    padding: .6rem 1rem;
+    text-decoration: none;
+}
+
+.nav-link:hover, .nav-link[aria-current="page"] { background: var(--mist); }
+.nav-link[aria-current="page"] { font-weight: bold; text-decoration: underline; }
+
+.main-content {
+    width: min(92%, 64rem);
+    margin: 1.5rem auto;
+}
+
+.page-header, .main-content > .section { margin-bottom: 1rem; }
+.main-content > .section, #reset-section, dialog {
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: var(--pad);
+}
+
+.main-content > .section > h2, .overview-heading, #reset-section h2 {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: .5rem;
+    margin-bottom: .75rem;
+}
+
+.section .section, #overview-activity {
+    margin-top: 1.25rem;
+    border-top: 1px solid var(--line);
+    padding-top: 1rem;
+}
+
+.footer {
+    color: var(--muted);
+    text-align: center;
+    font-size: .9rem;
+    padding: 1rem;
+}
+
+/* 表單及按鈕 */
+button, input, select, textarea { font: inherit; color: inherit; max-width: 100%; }
+.form-group { margin-bottom: .85rem; }
+.form-label { display: block; margin: .5rem 0 .25rem; }
+.form-control {
+    width: 100%;
+    min-width: 0;
+    padding: .4rem .6rem;
+    background: white;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+}
+
+textarea { resize: vertical; }
+.form-group p, #preview-note, .empty-state, small {
+    font-size: .925rem;
+    color: var(--muted);
+}
+
+.btn {
+    display: inline-block;
+    max-width: 100%;
+    padding: .35rem .9rem;
+    border: 1px solid var(--pine);
+    border-radius: 4px;
+    color: var(--pine);
+    background: white;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.btn:hover { background: var(--mist); }
+.btn-primary { background: var(--pine); color: white; }
+.btn-primary:hover { background: var(--deep); color: white; }
+.btn-danger { color: var(--rust); border-color: var(--rust); }
+.btn-danger:hover { background: var(--blush); }
+.btn:disabled, .form-control:disabled {
+    background: #edf0ee;
+    color: #58625c;
+    border-color: var(--line);
+    cursor: not-allowed;
+}
+
+[role="status"]:not(:empty), #account-status { color: var(--pine); margin: .5rem 0; }
+.form-error:not(:empty), #delete-course-warning, #session-clock {
+    color: var(--rust);
+    margin: .5rem 0;
+}
+
+/* 登入、註冊及密碼重設 */
+.header:has(h1) {
+    display: block;
+    padding-block: 1.5rem;
+    text-align: center;
+}
+
+.header h1 { font-size: 2rem; margin-bottom: .3rem; }
+.header h1 + p { text-wrap: balance; }
+.header + .main-content { max-width: 28rem; margin-top: 2rem; }
+.header + main > #preview-note { margin-bottom: .75rem; }
+main:has(#register-section[hidden]) > #preview-note { display: none; }
+#login-btn, #register-btn { width: 100%; }
+#login-section > p:last-child, #register-section > p:last-child {
+    margin-top: .85rem;
+    text-align: center;
+}
+
+#login-form .form-group:has(#login-password) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: .3rem;
+}
+
+#login-password, #login-password-help { grid-column: 1 / -1; }
+#toggle-password-btn {
+    grid-area: 1 / 2;
+    padding: .2rem;
+    border: 0;
+    text-decoration: underline;
+    font-size: .9rem;
+}
+
+dialog {
+    width: min(92%, 30rem);
+    max-height: 90dvh;
+    color: var(--ink);
+}
+
+dialog::backdrop { background: rgb(0 0 0 / 35%); }
+.account-actions { margin-top: 1rem; }
+
+/* 首頁和選課 */
+.overview-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 2rem;
+    padding: .75rem 1rem;
+    background: var(--mist);
+}
+
+.overview-stats dt, .overview-stats dd { display: inline; }
+.overview-stats dd { margin-left: .5rem; color: var(--pine); font-weight: bold; }
+.overview-heading, .selection-heading, .selection-row, .account-heading, .account-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .5rem;
+}
+
+.overview-heading h2, .selection-heading h3, .account-heading h2 { margin: 0; }
+.selection-heading, #overview-action { margin-top: 1rem; }
+.overview-course, .overview-window, .selection-row, .card, .submission-attempt {
+    padding: .85rem 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.overview-course { display: flex; gap: 1rem; text-decoration: none; }
+.overview-course:last-child { border-bottom: 0; padding-bottom: 0; }
+.overview-course:hover strong { text-decoration: underline; }
+.overview-course p, .selection-row p, .overview-window p { color: var(--muted); }
+.overview-window h3 { display: inline; margin-right: .75rem; }
+.selection-row > div { flex: 1 1 13rem; }
+.period-info, .result-label, .overview-window span {
+    background: var(--paper);
+    padding: .2rem .5rem;
+}
+
+.period-info { margin-bottom: .75rem; }
+.period-info[data-open="true"], .overview-window[data-open="true"] span,
+.result-label[data-result="won"] { background: var(--mist); color: var(--deep); }
+.result-label:is([data-result="lost"], [data-result="remove"], [data-result="withdraw"]) {
+    background: var(--blush);
+    color: var(--rust);
+}
+
+/* 課程、作業與成績 */
+[role="search"] {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: .5rem;
+}
+
+[role="search"] label { grid-column: 1 / -1; }
+#course-info dl, #account-summary dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: .25rem 1.25rem;
+    margin: .75rem 0;
+}
+
+dt { color: var(--muted); }
+#course-description, [data-field="description"], .grading-card p { white-space: pre-wrap; }
+.section > .btn, .card > .btn, .grade-form .btn, #join-course-form .btn {
+    margin: .5rem .25rem .25rem 0;
+}
+
+.data-table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+th, td { padding: .5rem; text-align: left; border: 1px solid var(--line); }
+th { background: var(--mist); color: var(--deep); }
+.grading-card .attachment-item { display: block; }
+
+/* 作業頁仍會載入 assignment.css，移除圖示原本佔用的空間。 */
+main.assignment-page { animation: none; }
+.assignment-page .assignment-card {
+    padding: 1rem;
+    background: white;
+    transition: none;
+}
+
+.assignment-page .assignment-card:hover { transform: none; }
+.assignment-page :is(.assignment-card, .summary-item, .upload-zone, .attachment-item,
+    .status-badge, .assignment-submission-status, .submission-history-record, .deadline-note) {
+    border-radius: var(--radius);
+}
+
+.assignment-page .assignment-card-actions, .assignment-page .attachment-item { flex-wrap: wrap; }
+
+@media (max-width: 46rem) {
+    :root { --pad: 1rem; }
+    .header { gap: .5rem; }
+    .header:has(.brand) p { order: 1; width: 100%; font-size: .9rem; }
+    .brand { font-size: 1.4rem; }
+    .header .btn, .nav-link { padding: .45rem .6rem; font-size: .925rem; }
+    .overview-stats { gap: .5rem 1rem; }
+    .overview-course { flex-wrap: wrap; gap: .25rem .75rem; }
+    .assignment-page .assignment-filter .btn { padding-inline: .2rem; }
+}

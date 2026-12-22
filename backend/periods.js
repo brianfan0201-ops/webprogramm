@@ -7,12 +7,14 @@ const DEFAULT_CAPACITY = 30;
 
 // 讀取名額，未設定時取預設值與目前修課人數中的較大值。
 function capacityOf(course) {
-    return course.capacity ?? Math.max(DEFAULT_CAPACITY, course.studentIds.length);
+    if (course.capacity !== null && course.capacity !== undefined) return course.capacity;
+    return Math.max(DEFAULT_CAPACITY, course.studentIds.length);
 }
 
 // 以臺北時間解析日期，再比對原字串排除格式錯誤或不存在的日期。
 function parseTime(value) {
-    const local = value?.replace(" ", "T");
+    if (value === null || value === undefined) return null;
+    const local = value.replace(" ", "T");
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) return null;
     const date = new Date(local + ":00+08:00");
     if (Number.isNaN(date.getTime())) return null;
@@ -37,18 +39,21 @@ function schedule(start, end, repeat = "0", now = new Date()) {
 
 // 比對目前時間與起訖範圍，回傳開放狀態及梯次資訊。
 function statusOf(period, now = new Date()) {
-    const { startAt = null, endAt = null, repeatDays = 0 } = period || {};
-    const open = !!startAt && startAt <= now && (!endAt || now < endAt);
-    return { open, startAt, endAt, repeatDays, roundId: period?.roundId ?? null };
+    if (!period) return { open: false, startAt: null, endAt: null, repeatDays: 0, roundId: null };
+    const { startAt = null, endAt = null, repeatDays = 0, roundId = null } = period;
+    const open = Boolean(startAt) && startAt <= now && (!endAt || now < endAt);
+    return { open, startAt, endAt, repeatDays, roundId };
 }
 
 // 未超額時直接錄取。超額時以 Fisher-Yates 抽出不重複的名額。
 function draw(applicants, seats) {
-    if (applicants.length <= seats) return [...applicants];
-    const pool = [...applicants];
+    const pool = applicants.slice();
+    if (pool.length <= seats) return pool;
     for (let i = 0; i < seats; i++) {
         const j = randomInt(i, pool.length);
-        [pool[i], pool[j]] = [pool[j], pool[i]];
+        const temp = pool[i];
+        pool[i] = pool[j];
+        pool[j] = temp;
     }
     return pool.slice(0, seats);
 }
@@ -59,7 +64,11 @@ async function settle(db, session, period, closedAt) {
     const rows = await courses.find({ "pendingIds.0": { $exists: true } }, { session }).toArray();
     if (!rows.length) return;
     // 合併各課程的待分發名單並去重，供批次核對選課資格。
-    const ids = [...new Set(rows.flatMap(course => course.pendingIds))];
+    const pendingIds = new Set();
+    for (const course of rows) {
+        for (const id of course.pendingIds) pendingIds.add(id);
+    }
+    const ids = Array.from(pendingIds);
     const eligible = new Set(await db.collection("users").distinct("id", {
         id: { $in: ids }, role: "student", disabled: { $ne: true }, reviewStatus: { $ne: "pending" }
     }, { session }));
@@ -69,13 +78,16 @@ async function settle(db, session, period, closedAt) {
         const applicants = course.pendingIds.filter(id => eligible.has(id));
         const winners = new Set(draw(applicants, seats));
         // 逐人記錄梯次、課程、是否抽籤與錄取結果。
-        const results = applicants.map(studentId => ({
-            studentId, roundId: period.roundId, courseId: course.id, name: course.name, number: course.number,
-            closedAt, lottery: applicants.length > seats, won: winners.has(studentId)
-        }));
+        const results = [];
+        for (const studentId of applicants) {
+            results.push({
+                studentId, roundId: period.roundId, courseId: course.id, name: course.name, number: course.number,
+                closedAt, lottery: applicants.length > seats, won: winners.has(studentId)
+            });
+        }
         if (results.length) await db.collection("enrollmentResults").insertMany(results, { session });
         await courses.updateOne({ _id: course._id }, {
-            $addToSet: { studentIds: { $each: [...winners] } },
+            $addToSet: { studentIds: { $each: Array.from(winners) } },
             $set: { pendingIds: [] }
         }, { session });
     }
@@ -91,7 +103,7 @@ async function changePeriod(db, kind, action, range, clock = () => new Date()) {
     return db.client.withSession(session => session.withTransaction(async () => {
         const previous = await periods.findOne({ _id: kind }, { session });
         const now = clock();
-        const due = previous?.endAt && previous.endAt <= now;
+        const due = previous && previous.endAt && previous.endAt <= now;
         if (action === "advance" && !due) return statusOf(previous, now);
         const active = statusOf(previous, now).open;
         if (action === "schedule" && (!range || range.endAt <= now || (active && range.startAt > now))) {
@@ -109,7 +121,8 @@ async function changePeriod(db, kind, action, range, clock = () => new Date()) {
                 repeatDays: previous.repeatDays
             };
         }
-        const roundId = next.startAt ? (active ? previous.roundId : randomUUID()) : null;
+        let roundId = null;
+        if (next.startAt) roundId = active ? previous.roundId : randomUUID();
         const record = { _id: kind, ...next, roundId };
         await periods.replaceOne({ _id: kind }, record, { session, upsert: true });
         if (kind === "select" && (due || (active && action === "close"))) {
@@ -127,9 +140,11 @@ async function getPeriods(db, clock = () => new Date()) {
     for (const kind of ["create", "select"]) {
         // 依時段類型找出對應紀錄，供檢查截止時間。
         const row = rows.find(p => p._id === kind);
-        state[kind] = row?.endAt && row.endAt <= now
-            ? await changePeriod(db, kind, "advance", null, clock)
-            : statusOf(row, now);
+        if (row && row.endAt && row.endAt <= now) {
+            state[kind] = await changePeriod(db, kind, "advance", null, clock);
+        } else {
+            state[kind] = statusOf(row, now);
+        }
     }
     return state;
 }

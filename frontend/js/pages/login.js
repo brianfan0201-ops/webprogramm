@@ -84,7 +84,7 @@ resetForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (loginPending) return;
     resetError.textContent = "";
-    const fields = Object.fromEntries(new FormData(resetForm));
+    const fields = readFormFields(resetForm);
     if (!fields.newPassword.trim() || fields.newPassword !== fields.confirmPassword) {
         resetError.textContent = "請確認新密碼並輸入兩次相同的內容，不可全為空白。";
         return;
@@ -100,7 +100,7 @@ resetForm.addEventListener("submit", async event => {
         return;
     }
     resetForm.reset();
-    authChanges?.postMessage("login");
+    notifyAuthChange("login");
     window.location.replace("index.html");
 });
 
@@ -112,7 +112,7 @@ document.getElementById("reset-exit").addEventListener("click", async () => {
     loginPending = false;
     if (!result.success) return resetError.textContent = result.message;
     resetForm.reset();
-    authChanges?.postMessage("logout");
+    notifyAuthChange("logout");
     window.location.replace("login.html");
 });
 
@@ -245,7 +245,7 @@ registerForm.addEventListener("submit", async function (event) {
     registerButton.disabled = true;
     registerButton.textContent = "送出中…";
     try {
-        const result = await register(Object.fromEntries(new FormData(registerForm)));
+        const result = await register(readFormFields(registerForm));
         if (!result.success) {
             registerError.textContent = result.message;
             return;

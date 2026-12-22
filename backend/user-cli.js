@@ -194,10 +194,20 @@ async function main() {
             const sort = action === "pending" ? { createdAt: 1, id: 1 } : { name: 1, id: 1 };
             const rows = await users.find(filter, { projection }).sort(sort).toArray();
             // 未指定關鍵字時保留全部帳號，否則比對識別碼、信箱、姓名與編號。
-            const matches = rows.filter(row => !key || [row.id, row.email, row.name, row.studentNumber || row.staffNumber || ""].some(
-                // 將欄位與關鍵字轉為小寫，比對是否包含搜尋文字。
-                field => field.toLowerCase().includes(key.toLowerCase())
-            ));
+            let matches = rows;
+            if (key) {
+                const keyword = key.toLowerCase();
+                matches = [];
+                for (const row of rows) {
+                    const number = row.studentNumber || row.staffNumber || "";
+                    for (const field of [row.id, row.email, row.name, number]) {
+                        if (field.toLowerCase().includes(keyword)) {
+                            matches.push(row);
+                            break;
+                        }
+                    }
+                }
+            }
             if (action === "pending" && !matches.length) return console.log("目前沒有待審核的申請。");
             console.table(matches.map(displayRow));
             return;

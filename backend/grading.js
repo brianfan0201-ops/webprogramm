@@ -45,20 +45,31 @@ function createGradingRouter(db) {
         const rows = await assignments.find({ courseId: course.id }).sort({ createdAt: 1, id: 1 }).toArray();
         // 收集課內作業識別碼，供批次查詢繳交紀錄與成績。
         const assignmentIds = rows.map(row => row.id);
-        const [submitted, savedGrades] = assignmentIds.length ? await Promise.all([
+        if (assignmentIds.length === 0) {
+            return res.json({ success: true, course, assignments: [] });
+        }
+        const [submitted, savedGrades] = await Promise.all([
             submissions.find({ assignmentId: { $in: assignmentIds }, status: "submitted" })
                 .sort({ submittedAt: -1, _id: -1 }).toArray(),
             grades.find({ assignmentId: { $in: assignmentIds } }).toArray()
-        ]) : [[], []];
-        // 從繳交紀錄取出學生識別碼，排除空值並去重。
-        const studentIds = [...new Set(submitted.map(row => row.studentId).filter(Boolean))];
-        const students = studentIds.length ? await users.find({ id: { $in: studentIds }, role: "student" }, {
-            projection: { _id: 0, id: 1, name: 1, email: 1 }
-        }).toArray() : [];
-        // 以學生識別碼建立對照表，供繳交紀錄查找個人資料。
-        const studentMap = new Map(students.map(student => [student.id, student]));
-        // 以作業與學生識別碼組成索引，對應每位學生的評分。
-        const gradeMap = new Map(savedGrades.map(grade => [`${grade.assignmentId}:${grade.studentId}`, grade]));
+        ]);
+        const studentIds = new Set();
+        for (const row of submitted) {
+            if (row.studentId) studentIds.add(row.studentId);
+        }
+
+        const studentMap = new Map();
+        if (studentIds.size > 0) {
+            const students = await users.find({ id: { $in: Array.from(studentIds) }, role: "student" }, {
+                projection: { _id: 0, id: 1, name: 1, email: 1 }
+            }).toArray();
+            for (const student of students) studentMap.set(student.id, student);
+        }
+        const gradeMap = new Map();
+        for (const grade of savedGrades) {
+            const key = grade.assignmentId + ":" + grade.studentId;
+            gradeMap.set(key, grade);
+        }
         const groupedSubmissions = new Map();
         const assignmentIdSet = new Set(assignmentIds);
 
@@ -69,32 +80,34 @@ function createGradingRouter(db) {
             let group = groupedSubmissions.get(key);
             if (!group) {
                 const grade = gradeMap.get(key);
-                group = {
-                    assignmentId: submission.assignmentId,
-                    student,
-                    submissions: [],
-                    grade: grade ? {
+                group = { assignmentId: submission.assignmentId, student, submissions: [], grade: null };
+                if (grade) {
+                    group.grade = {
                         score: grade.score,
                         feedback: grade.feedback || "",
                         gradedAt: grade.gradedAt
-                    } : null
-                };
+                    };
+                }
                 groupedSubmissions.set(key, group);
+            }
+            // 排除草稿，只提供正式檔案的識別碼與檔名。
+            const files = [];
+            if (submission.files) {
+                for (const file of submission.files) {
+                    if (file.status !== "draft") files.push({ id: file.id, filename: file.filename });
+                }
             }
             group.submissions.push({
                 id: submission.submissionId || submission.id,
                 submittedAt: submission.submittedAt || submission.createdAt || null,
                 text: submission.text || "",
-                // 排除草稿，只提供正式檔案的識別碼與檔名。
-                files: (submission.files || []).filter(file => file.status !== "draft").map(file => ({
-                    id: file.id,
-                    filename: file.filename
-                }))
+                files
             });
         }
 
         // 為每份作業建立空清單，以便依作業歸類繳交紀錄。
-        const byAssignment = new Map(rows.map(row => [row.id, []]));
+        const byAssignment = new Map();
+        for (const row of rows) byAssignment.set(row.id, []);
         for (const group of groupedSubmissions.values()) {
             byAssignment.get(group.assignmentId).push({
                 student: group.student,
@@ -113,7 +126,7 @@ function createGradingRouter(db) {
                 title: assignmentTitle(row),
                 maxScore: maxScoreOf(row),
                 dueAt: row.dueAt || row.deadline || null,
-                submissions: byAssignment.get(row.id) || []
+                submissions: byAssignment.get(row.id)
             }))
         });
     });
@@ -165,12 +178,15 @@ function createGradingRouter(db) {
         const rows = await assignments.find({ courseId: course.id }).sort({ createdAt: 1, id: 1 }).toArray();
         // 收集課內作業識別碼，用來查詢本人的繳交與評分紀錄。
         const ids = rows.map(row => row.id);
-        const [mine, savedGrades] = ids.length ? await Promise.all([
+        if (ids.length === 0) {
+            return res.json({ success: true, course, grades: [] });
+        }
+        const [mine, savedGrades] = await Promise.all([
             submissions.find({
                 assignmentId: { $in: ids }, studentId: req.user.id, status: { $ne: "draft" }
             }).sort({ submittedAt: -1, _id: -1 }).toArray(),
             grades.find({ assignmentId: { $in: ids }, studentId: req.user.id }).toArray()
-        ]) : [[], []];
+        ]);
         const submissionMap = new Map();
         for (const submission of mine) {
             if (!submissionMap.has(submission.assignmentId)) {
@@ -178,27 +194,30 @@ function createGradingRouter(db) {
             }
         }
         // 以作業識別碼索引個人成績，供作業清單逐筆查找。
-        const gradeMap = new Map(savedGrades.map(row => [row.assignmentId, row]));
+        const gradeMap = new Map();
+        for (const row of savedGrades) gradeMap.set(row.assignmentId, row);
 
-        res.json({
-            success: true,
-            course,
-            // 依作業配對最近一次繳交與評分，缺少的紀錄以空值表示。
-            grades: rows.map(row => {
-                const submission = submissionMap.get(row.id);
-                const grade = gradeMap.get(row.id);
-                return {
-                    assignment: {
-                        id: row.id,
-                        title: assignmentTitle(row),
-                        maxScore: maxScoreOf(row),
-                        dueAt: row.dueAt || row.deadline || null
-                    },
-                    submittedAt: submission?.submittedAt || submission?.createdAt || null,
-                    grade: grade ? { score: grade.score, feedback: grade.feedback || "", gradedAt: grade.gradedAt } : null
-                };
-            })
-        });
+        const studentGrades = [];
+        for (const row of rows) {
+            const submission = submissionMap.get(row.id);
+            const grade = gradeMap.get(row.id);
+            const result = {
+                assignment: {
+                    id: row.id,
+                    title: assignmentTitle(row),
+                    maxScore: maxScoreOf(row),
+                    dueAt: row.dueAt || row.deadline || null
+                },
+                submittedAt: null,
+                grade: null
+            };
+            if (submission) result.submittedAt = submission.submittedAt || submission.createdAt || null;
+            if (grade) {
+                result.grade = { score: grade.score, feedback: grade.feedback || "", gradedAt: grade.gradedAt };
+            }
+            studentGrades.push(result);
+        }
+        res.json({ success: true, course, grades: studentGrades });
     });
 
     return router;

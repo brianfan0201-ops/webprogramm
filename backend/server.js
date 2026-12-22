@@ -5,11 +5,19 @@ const { connectDatabase, ensureIndexes, reportError } = require("./database");
 const { createApp } = require("./app");
 const { getPeriods } = require("./periods");
 
+// 沒有設定或只填空白時，使用預設值。
+function readSetting(value, defaultValue) {
+    if (value === undefined || value === null) return defaultValue;
+    const text = value.trim();
+    if (text === "") return defaultValue;
+    return text;
+}
+
 // 驗證主機、連接埠和代理設定，依環境決定是否強制 HTTPS。
 function serverOptions(env) {
-    const host = env.HOST?.trim() || "127.0.0.1";
-    const port = env.PORT?.trim() || "3000";
-    const proxy = env.TRUST_PROXY?.trim() || "0";
+    const host = readSetting(env.HOST, "127.0.0.1");
+    const port = readSetting(env.PORT, "3000");
+    const proxy = readSetting(env.TRUST_PROXY, "0");
     if (!isIP(host) && host !== "localhost") throw new RangeError("HOST 請填入 IP 位址或 localhost。");
     if (!/^\d+$/.test(port) || Number(port) > 65535) throw new RangeError("PORT 請填入 0 至 65535 的整數。");
     if (proxy !== "0" && proxy !== "1") throw new RangeError("TRUST_PROXY 只接受 0 或 1。");
