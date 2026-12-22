@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="780" viewBox="0 0 1600 780"
+     role="img" aria-labelledby="title desc" xml:lang="zh-Hant">
+  <title id="title">MiniClass 系統架構圖</title>
+  <desc id="desc">前端透過 Fetch API 以 HTTPS 呼叫後端 RESTful API。Express 使用 Middleware 驗證登入狀態，並透過 MongoDB Driver 讀寫資料。雲端部署規劃為前後端共用 Render Web Service，資料庫使用 MongoDB Atlas。</desc>
+  <rect width="1600" height="780" fill="#fffefa"/>
+  <g font-family="Segoe UI, Microsoft JhengHei, Noto Sans TC, sans-serif" text-anchor="middle" fill="#153e36">
+    <!-- MiniClass book mark -->
+    <g transform="translate(56 44) scale(.88)" fill="none" stroke-linecap="round">
+      <path stroke="#cf823a" stroke-width="3" d="M48 4v7M34 8l3 6M62 8l-3 6M23 17l5 4M73 17l-5 4"/>
+      <path fill="#e49b44" d="M33 33a15 15 0 0 1 30 0l-15 8Z"/>
+      <path fill="#185347" d="M46 68C37 60 25 55 10 54V23c14 1 28 8 36 18ZM50 68c9-8 21-13 36-14V23C72 24 58 31 50 41Z"/>
+      <path d="M4 32v28c15 0 29 5 39 11h10c10-6 24-11 39-11V32" stroke="#185347" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M18 34q12 3 20 11M18 43q10 2 20 10M78 34Q66 37 58 45M78 43q-10 2-20 10" stroke="#f9efcf" stroke-width="2"/>
+    </g>
+    <text x="162" y="97" font-size="54" font-weight="700" text-anchor="start">MiniClass 系統架構圖</text>
+    <path d="M716 77H1544" stroke="#ceded6" stroke-width="2"/>
+
+    <g id="frontend">
+      <rect x="56" y="161" width="340" height="390" rx="28" fill="#e9f5ee" stroke="#bcdccd" stroke-width="2"/>
+      <g transform="translate(226 279)" fill="none" stroke="#16725c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="-57" y="-43" width="114" height="86" rx="10" fill="#fffefa"/>
+        <path d="M-57-18H57M-42-30h1m11 0h1m11 0h1M-19 0l-14 12 14 12M19 0l14 12-14 12M5-3-5 27"/>
+      </g>
+      <text x="226" y="397" font-size="44" font-weight="700">前端</text>
+      <text x="226" y="455" font-size="26" font-weight="600">HTML · CSS · JavaScript</text>
+    </g>
+
+    <g id="backend" fill="#ffffff">
+      <rect x="606" y="161" width="388" height="390" rx="28" fill="#144e43"/>
+      <g transform="translate(800 236)" fill="none" stroke="#acedd3" stroke-width="4.5" stroke-linecap="round">
+        <rect x="-46" y="-32" width="92" height="26" rx="7"/>
+        <rect x="-46" y="6" width="92" height="26" rx="7"/>
+        <path d="M-32-19h1m11 0h1M-32 19h1m11 0h1M14-19h17M14 19h17"/>
+      </g>
+      <text x="800" y="337" font-size="44" font-weight="700">後端</text>
+      <text x="800" y="383" font-size="27" fill="#d4efe6">Node.js · Express</text>
+      <text x="800" y="432" font-size="34" font-weight="700">RESTful API</text>
+      <rect x="628" y="460" width="344" height="63" rx="14" fill="#276456"/>
+      <path transform="translate(662 491)" d="M0-16Q7-11 14-10V0Q13 11 0 17Q-13 11-14 0V-10Q-7-11 0-16ZM-6 0l4 4 8-9" fill="none" stroke="#ffda94" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+      <text x="819" y="501" font-size="25" font-weight="700">Middleware 身分驗證</text>
+    </g>
+
+    <g id="database">
+      <rect x="1204" y="161" width="340" height="390" rx="28" fill="#fff3dc" stroke="#ecd4a7" stroke-width="2"/>
+      <g transform="translate(1374 279)" fill="#fffcf4" stroke="#aa641d" stroke-width="5">
+        <path d="M-48-33v64a48 16 0 0 0 96 0v-64"/>
+        <ellipse cy="-33" rx="48" ry="16" fill="#ffdf9f"/>
+        <path d="M-48-1a48 16 0 0 0 96 0" fill="none"/>
+      </g>
+      <text x="1374" y="397" font-size="44" font-weight="700">資料庫</text>
+      <text x="1374" y="455" font-size="33" font-weight="700">MongoDB</text>
+    </g>
+
+    <g id="connections" font-weight="700">
+      <text x="501" y="325" font-size="29">Fetch API</text>
+      <text x="1099" y="325" font-size="23">MongoDB Driver</text>
+      <g fill="none" stroke="#277663" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M418 356H584M432 344l-14 12 14 12M570 344l14 12-14 12"/>
+        <path d="M1016 356H1182M1030 344l-14 12 14 12M1168 344l14 12-14 12"/>
+      </g>
+      <g fill="#48685f" font-size="24" font-weight="600">
+        <text x="501" y="406">HTTPS</text>
+        <text x="1099" y="406">資料讀寫</text>
+      </g>
+    </g>
+
+    <g id="deployment">
+      <rect x="56" y="609" width="1488" height="122" rx="24" fill="#f0f4f3" stroke="#d5e1dc" stroke-width="2"/>
+      <g transform="translate(129 669)" fill="none" stroke="#20594e" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M-13 18h-5a15 15 0 0 1-2-30 21 21 0 0 1 41 3A14 14 0 0 1 19 18h-6M0 26V-5M-9 4l9-9 9 9"/>
+      </g>
+      <text x="254" y="682" font-size="34" font-weight="700">雲端部署</text>
+      <path d="M370 639V701M993 639V701" stroke="#c7d7d0" stroke-width="2"/>
+      <g font-size="29" font-weight="600">
+        <text x="487" y="681">前後端</text>
+        <text x="1095" y="681">資料庫</text>
+      </g>
+      <path d="M561 670h56m-11-10 11 10-11 10M1167 670h56m-11-10 11 10-11 10" stroke="#277663" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <g font-size="30" font-weight="700">
+        <text x="785" y="681">Render Web Service</text>
+        <text x="1374" y="681">MongoDB Atlas</text>
+      </g>
+    </g>
+  </g>
+</svg>

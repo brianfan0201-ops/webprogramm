@@ -10,6 +10,7 @@ let checkingSession = false;
 let leaving = false;
 const authChanges = typeof BroadcastChannel === "function" ? new BroadcastChannel("miniclass-auth") : null;
 if (authChanges) {
+    // 接收其他分頁的帳號通知，依事件重查期限、更新姓名或重載頁面。
     authChanges.onmessage = async event => {
         if (event.data === "renewed") {
             if (currentUser) await checkSession();
@@ -25,6 +26,7 @@ if (authChanges) {
     };
 }
 
+// 依有無資料選擇 GET 或 POST，解析帳號回應並更新登入期限。
 async function authRequest(action, data) {
     const options = { cache: "no-store", signal: AbortSignal.timeout(15000) };
     if (data) {
@@ -33,6 +35,7 @@ async function authRequest(action, data) {
         options.body = JSON.stringify(data);
     }
     try {
+        // 以操作名稱組成驗證 API 路徑，送出不使用快取的請求。
         const response = await fetch("/api/auth/" + action, options);
         if (!response.headers.get("content-type")?.includes("application/json")) {
             throw new Error();
@@ -64,25 +67,30 @@ async function authRequest(action, data) {
     }
 }
 
+// 將註冊表單送往帳號服務，回傳申請結果。
 function register(data) {
     return authRequest("register", data);
 }
 
+// 以信箱與密碼登入，成功後通知其他分頁同步狀態。
 async function login(email, password) {
     const result = await authRequest("login", { email, password });
     if (result.success) authChanges?.postMessage("login");
     return result;
 }
 
+// 回傳本頁暫存的登入者資料，供各介面共用。
 function getCurrentUser() {
     return currentUser;
 }
 
+// 檢查本頁是否有登入者，缺少時結束登入並返回登入頁。
 function requireLogin() {
     if (!currentUser) endSession();
     return currentUser;
 }
 
+// 清除使用者並隱藏受保護內容，附上失效原因且只導向登入頁一次。
 function endSession(reason) {
     if (!leaving) {
         leaving = true;
@@ -93,6 +101,7 @@ function endSession(reason) {
     return { success: false, message: "請重新登入。" };
 }
 
+// 呼叫個人資料 API 驗證登入，暫存成功結果或導回登入頁。
 async function loadProtectedUser() {
     const result = await authRequest("me");
     currentUser = result.success ? result.user : null;
@@ -100,7 +109,7 @@ async function loadProtectedUser() {
     return requireLogin();
 }
 
-// 警告依伺服器回報的剩餘時間計算。查詢和背景輪詢都不會自行續期。
+// 頁面可見時查詢登入狀態，帳號改變就重載，背景檢查不會續期。
 async function checkSession() {
     if (!currentUser || checkingSession || document.hidden || document.body.hidden) return;
     checkingSession = true;
@@ -113,6 +122,7 @@ async function checkSession() {
     }
 }
 
+// 建立到期警告視窗，綁定續期和稍後提醒按鈕。
 function createSessionWarning() {
     const dialog = document.createElement("dialog");
     dialog.id = "session-warning";
@@ -128,13 +138,16 @@ function createSessionWarning() {
     document.body.append(dialog);
     const renew = dialog.querySelector("#renew-session");
     const later = dialog.querySelector("#remind-later");
+    // 暫停按鈕操作並要求續期，失敗時在視窗內顯示原因。
     renew.addEventListener("click", async () => {
         renew.disabled = later.disabled = true;
         const result = await authRequest("renew", {});
         renew.disabled = later.disabled = false;
         if (!result.success) dialog.querySelector(".form-error").textContent = result.message;
     });
+    // 點選稍後提醒時關閉視窗，交由關閉事件安排下次提醒。
     later.addEventListener("click", () => dialog.close());
+    // 清除錯誤訊息，依剩餘時間與續期限制安排下次提醒。
     dialog.addEventListener("close", () => {
         dialog.querySelector(".form-error").textContent = "";
         nextWarning = sessionFinal && sessionDeadline - Date.now() <= 30000
@@ -143,6 +156,7 @@ function createSessionWarning() {
     return dialog;
 }
 
+// 到期前五分鐘顯示倒數，依剩餘時間和續期資格調整按鈕。
 function updateSessionWarning() {
     if (!currentUser || document.hidden || document.body.hidden || !sessionDeadline) return;
     const remaining = sessionDeadline - Date.now();
@@ -162,6 +176,7 @@ function updateSessionWarning() {
     if (!sessionWarning.open) sessionWarning.showModal();
 }
 
+// 請求登出，成功後清除本頁資料、通知其他分頁並返回登入頁。
 async function logout() {
     const result = await authRequest("logout", {});
     if (!result.success) {
@@ -174,6 +189,7 @@ async function logout() {
     requireLogin();
 }
 
+// 比對區塊指定的角色，隱藏與登入者身分不符的內容。
 function applyRoleVisibility(role) {
     const sections = document.querySelectorAll("[data-role]");
     for (const section of sections) {
@@ -181,6 +197,7 @@ function applyRoleVisibility(role) {
     }
 }
 
+// 將姓名與角色填入頁面，並啟用個人帳號按鈕。
 function displayCurrentUser(user) {
     const names = document.querySelectorAll('#user-name, [data-field="user-name"]');
     const roles = document.querySelectorAll('#user-role, [data-field="user-role"]');
@@ -206,8 +223,10 @@ if (accountButton) {
     window.setInterval(updateSessionWarning, 1000);
     window.setInterval(checkSession, 30000);
     document.addEventListener("visibilitychange", checkSession);
+    // 頁面重新顯示時重設離開標記，讓失效處理可再次導頁。
     window.addEventListener("pageshow", () => { leaving = false; });
     accountButton.setAttribute("aria-haspopup", "dialog");
+    // 點擊時載入帳號模組，重新核對登入者後開啟資料視窗。
     accountButton.addEventListener("click", async () => {
         if (!requireLogin()) return;
         accountButton.disabled = true;
@@ -226,6 +245,7 @@ if (accountButton) {
     });
 }
 
+// 更新本頁使用者資料與畫面，姓名改變時通知其他元件。
 function updateProfile(user) {
     const changed = currentUser?.name !== user.name;
     currentUser = user;
@@ -233,7 +253,7 @@ function updateProfile(user) {
     if (changed) window.dispatchEvent(new Event("profilechange"));
 }
 
-// 離開受保護頁面前隱藏內容，返回快取頁面後再由 pageshow 驗證並顯示。
+// 離頁前關閉到期提醒並隱藏受保護內容，返回後等待重新驗證。
 function hideProtectedPage() {
     sessionWarning?.close();
     document.body.hidden = true;

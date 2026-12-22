@@ -8,6 +8,7 @@ const { envFile, database, scripts } = require("../package-staging.json");
 
 const root = resolve(__dirname, "..");
 
+// 核對測試環境指令與資料庫名稱，再用指定連線設定啟動子程序。
 function main() {
     // npm 會把目前執行的 script 名稱放在 npm_lifecycle_event。
     const name = process.env.npm_lifecycle_event;

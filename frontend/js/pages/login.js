@@ -69,6 +69,7 @@ document.getElementById("main-content").append(resetSection);
 const resetForm = document.getElementById("reset-form");
 const resetError = document.getElementById("reset-error");
 
+// 清空並隱藏登入與註冊表單，切換到新密碼輸入欄。
 function showPasswordReset() {
     loginForm.reset();
     registerForm.reset();
@@ -78,6 +79,7 @@ function showPasswordReset() {
     resetForm.elements.newPassword.focus();
 }
 
+// 核對兩次新密碼後送出重設請求，成功時通知其他分頁並前往首頁。
 resetForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (loginPending) return;
@@ -102,6 +104,7 @@ resetForm.addEventListener("submit", async event => {
     window.location.replace("index.html");
 });
 
+// 確認放棄臨時登入後請求登出，清空重設表單並返回登入頁。
 document.getElementById("reset-exit").addEventListener("click", async () => {
     if (loginPending || !window.confirm("登出後臨時密碼無法再次使用，需請管理員重新核發。確定登出嗎？")) return;
     loginPending = true;
@@ -113,6 +116,7 @@ document.getElementById("reset-exit").addEventListener("click", async () => {
     window.location.replace("login.html");
 });
 
+// 查詢目前登入狀態，依結果開啟改密碼畫面或導向首頁。
 async function redirectLoggedInUser() {
     const result = await authRequest("me");
     if (loginPending || registerButton.disabled) return;
@@ -125,6 +129,7 @@ async function redirectLoggedInUser() {
     }
 }
 
+// 切換登入和註冊區塊，同時清空提示與密碼並恢復遮蔽。
 function showAuthSection(showRegister) {
     document.getElementById("login-section").hidden = showRegister;
     document.getElementById("register-section").hidden = !showRegister;
@@ -138,6 +143,7 @@ function showAuthSection(showRegister) {
     togglePasswordButton.setAttribute("aria-pressed", "false");
 }
 
+// 驗證登入表單並防止重複送出，依結果導頁、要求改密碼或顯示錯誤。
 async function handleLoginSubmit(event) {
     event.preventDefault();
     if (loginPending) {
@@ -175,6 +181,7 @@ async function handleLoginSubmit(event) {
 
 loginForm.addEventListener("submit", handleLoginSubmit);
 
+// 登入請求未進行時切換到註冊畫面，並聚焦姓名欄。
 document.getElementById("show-register-link").addEventListener("click", function (event) {
     event.preventDefault();
     if (loginPending) return;
@@ -182,6 +189,7 @@ document.getElementById("show-register-link").addEventListener("click", function
     document.getElementById("register-name").focus();
 });
 
+// 若註冊請求仍在處理就略過，否則重設表單並切回登入畫面。
 document.getElementById("show-login-link").addEventListener("click", function (event) {
     event.preventDefault();
     if (registerButton.disabled) return;
@@ -191,6 +199,7 @@ document.getElementById("show-login-link").addEventListener("click", function (e
     loginEmail.focus();
 });
 
+// 依註冊角色切換學號或教職員編號欄位，更新標籤與必填狀態。
 function updateRegistrationFields() {
     const teacher = registerRole.value === "teacher";
     const selected = teacher || registerRole.value === "student";
@@ -206,6 +215,7 @@ function updateRegistrationFields() {
 registerRole.addEventListener("change", updateRegistrationFields);
 window.addEventListener("pageshow", updateRegistrationFields);
 
+// 驗證註冊欄位與密碼，確認後送出申請，成功時回填信箱並提示待審。
 registerForm.addEventListener("submit", async function (event) {
     event.preventDefault();
     if (registerButton.disabled) return;
@@ -250,6 +260,7 @@ registerForm.addEventListener("submit", async function (event) {
     }
 });
 
+// 切換密碼欄位類型，同步更新按鈕文字和無障礙按下狀態。
 togglePasswordButton.addEventListener("click", function () {
     const showPassword = loginPassword.type === "password";
     if (showPassword) {
@@ -269,5 +280,6 @@ if (Object.hasOwn(reasonMessages, reason)) {
     loginError.textContent = reasonMessages[reason];
     history.replaceState(null, "", "login.html");
 }
+// 離開頁面時重設改密碼表單，清除已輸入的新密碼。
 window.addEventListener("pagehide", () => resetForm.reset());
 window.addEventListener("pageshow", redirectLoggedInUser);

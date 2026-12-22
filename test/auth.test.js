@@ -12,17 +12,22 @@ const { connectDatabase } = require("../backend/database");
 const { seedUsers } = require("../backend/seed");
 const accounts = require("../backend/data/users.json");
 
+// 啟動獨立資料庫與伺服器，透過 HTTP 和管理指令測試帳號生命週期。
 test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
     // 只使用測試程序建立的臨時資料庫，絕不讀取專案的 .env。
     const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
     process.env.MONGODB_URI = mongo.getUri();
     process.env.MONGODB_DB = "miniclass_test";
+    // 測試結束後停止臨時 MongoDB 副本集，釋放測試資源。
     t.after(() => mongo.stop());
     const { db, client } = await connectDatabase();
+    // 測試結束後關閉用戶端，釋放資料庫連線。
     t.after(() => client.close());
     const credentials = new Map();
+    // 將範例信箱與新密碼存入對照表，供登入測試使用。
     await seedUsers(db, (email, password) => credentials.set(email, password));
     assert.equal(credentials.size, 2);
+    // 重複匯入時若再次收到新密碼就判定失敗，避免覆寫既有密碼。
     await seedUsers(db, () => assert.fail("重複匯入不可重設密碼"));
     const teacher = await db.collection("users").findOne({ role: "teacher" });
     assert.equal(teacher.password, undefined);
@@ -31,8 +36,10 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
     // 功能測試使用同一 IP 連續提交大量表單，預設流量限制另行驗證。
     const server = createApp(db, { register: 100, login: 100 }).listen(0, "127.0.0.1");
     await once(server, "listening");
+    // 測試結束後關閉帳號服務，釋放監聽連接埠。
     t.after(() => server.close());
     const base = "http://127.0.0.1:" + server.address().port;
+    // 依有無內容切換 GET 或 POST，附帶 Cookie 呼叫帳號 API。
     function request(action, body, cookie = "") {
         return fetch(base + "/api/auth/" + action, {
             method: body ? "POST" : "GET",
@@ -41,6 +48,7 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         });
     }
 
+    // 讀取靜態頁面並檢查安全標頭，確認本機 HTTP 可正常使用。
     await t.test("Helmet 保護靜態頁面，本機 HTTP 不強制升級", async () => {
         const page = await fetch(base + "/login.html");
         assert.equal(page.status, 200);
@@ -53,11 +61,14 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         assert.doesNotMatch(policy, /unsafe-inline|upgrade-insecure-requests/);
     });
 
+    // 從同一 IP 重複發送請求，分別核對登入、註冊和一般 API 的上限。
     await t.test("同 IP 的登入、註冊與一般 API 使用預設限制", async t => {
         const limited = createApp(db).listen(0, "127.0.0.1");
+        // 限流案例結束後關閉使用預設限制的測試伺服器。
         t.after(() => limited.close());
         await once(limited, "listening");
         const url = "http://127.0.0.1:" + limited.address().port;
+        // 對指定帳號路徑重複發送空白 POST，用來累計請求次數。
         const post = path => fetch(url + "/api/auth/" + path, { method: "POST" });
         let used = 0;
         for (const [path, limit] of [["login", 20], ["register", 10]]) {
@@ -84,6 +95,7 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         password, confirmPassword: password, id: teacher.id, studentNumber: "  00a-235  ",
         reviewStatus: "approved", disabled: false
     };
+    // 送出無效欄位或缺少編號的註冊資料，確認資料庫未建立帳號。
     await t.test("資料錯誤或缺少教職員編號時不建立帳號", async () => {
         for (const invalid of [
             { name: "  " }, { name: "x".repeat(51) }, { email: "wrong" }, { email: {} },
@@ -101,12 +113,15 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         assert.equal(await db.collection("users").countDocuments(), 2);
     });
 
+    // 同時送出重複申請，比對核准前後的登入結果與資料筆數。
     await t.test("重複申請只建立一筆，待審學生不可登入，主控核准後才能使用", async () => {
         const responses = await Promise.all([
             request("register", registration),
             request("register", { ...registration, email: "new@example.com", studentNumber: "00A-235" })
         ]);
+        // 將回應狀態碼排序，確認只有一次建立成功且另一次發生衝突。
         assert.deepEqual(responses.map(r => r.status).sort(), [201, 409]);
+        // 選取建立成功的回應，供後續審核與登入驗證。
         const created = responses.find(r => r.status === 201);
         assert.equal(created.headers.get("set-cookie"), null);
         const user = await db.collection("users").findOne({ email: "new@example.com" });
@@ -144,6 +159,7 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         assert.match(await admin("history", user.id), /核准註冊申請/);
     });
 
+    // 退回後用原資料重送，確認舊識別碼失效且並行審核僅一次成功。
     await t.test("退回釋出學號及 Email，重送後舊申請 ID 不能再核准", async () => {
         const data = { ...registration, studentNumber: "00001234", email: "retry@example.com" };
         const first = (await (await request("register", data)).json()).user;
@@ -160,10 +176,12 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         const decisions = await Promise.allSettled([
             admin("approve", second.id, "--confirm"), admin("reject", second.id, "--confirm")
         ]);
+        // 篩出成功的審核操作，確認並行核准與退回只完成一項。
         assert.equal(decisions.filter(r => r.status === "fulfilled").length, 1);
         assert.equal(await db.collection("accountActions").countDocuments({ userId: second.id }), 1);
     });
 
+    // 以缺漏及重複編號測試教師註冊，再核對核准前後的登入權限。
     await t.test("教師必填唯一教職員編號，主控核准後才可登入", async () => {
         const email = "new-teacher@example.com";
         const data = { ...registration, name: "測試教師", email, role: "teacher", staffNumber: " t-001 " };
@@ -186,6 +204,7 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         assert.equal((await (await request("me", undefined, cookie)).json()).user.staffNumber, "T-001");
     });
 
+    // 模擬申請過期，比對預覽與確認清理後保留的帳號。
     await t.test("過期申請無法核准，預覽不刪除，清理保留正常申請與正式帳號", async () => {
         const users = db.collection("users");
         const expired = (await (await request("register", {
@@ -232,12 +251,14 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         assert.equal((await request("me", undefined, cookie)).status, 401);
     }
 
+    // 提交帳密並確認登入成功，取出 Cookie 供後續請求使用。
     async function signIn(email, password) {
         const response = await request("login", { email, password });
         assert.equal(response.status, 200);
         return response.headers.get("set-cookie").split(";")[0];
     }
 
+    // 比對改名前後的個人資料，檢查可修改欄位與舊帳號日期來源。
     await t.test("個人資料只允許修改本人姓名，舊帳號以推估日期顯示", async () => {
         assert.equal((await request("name", { name: "新姓名" })).status, 401);
         assert.equal((await request("password", {})).status, 401);
@@ -259,6 +280,7 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         assert.equal((await db.collection("users").findOne({ id: teacher.id })).passwordHash, teacher.passwordHash);
     });
 
+    // 嘗試以錯誤密碼或無效新密碼更新，確認舊密碼與登入憑證仍可用。
     await t.test("密碼錯誤或新密碼不符規則時，保留原本密碼與登入狀態", async () => {
         const cookie = await signIn("new@example.com", password);
         const fields = { currentPassword: password, newPassword: "another-123", confirmPassword: "another-123" };
@@ -276,6 +298,7 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         assert.equal((await request("me", undefined, cookie)).status, 200);
     });
 
+    // 以多組憑證比對改密碼前後的狀態，驗證僅目標帳號的舊憑證失效。
     await t.test("改密碼會輪替憑證、撤銷其他裝置，不影響其他帳號", async () => {
         const email = "new@example.com";
         const first = await signIn(email, password);
@@ -317,6 +340,7 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
     const original = credentials.get(student.email);
     const sessions = db.collection("sessions");
     const actions = db.collection("accountActions");
+    // 對臨時資料庫執行帳號管理指令，回傳終端輸出供斷言檢查。
     async function admin(...args) {
         const { stdout } = await promisify(execFile)(process.execPath, [require.resolve("../backend/user-cli"), ...args], {
             env: { ...process.env, MONGODB_URI: mongo.getUri(), MONGODB_DB: db.databaseName }
@@ -324,6 +348,7 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         return stdout;
     }
 
+    // 連續輸錯密碼並模擬鎖定到期，檢查等待秒數和成功登入後的失敗紀錄。
     await t.test("連錯五次鎖定 15 分鐘，冷卻後成功登入清除紀錄", async () => {
         const failures = db.collection("loginFailures");
         const key = require("../backend/limits").failureKey(student.email);
@@ -345,6 +370,7 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         await request("logout", {}, login.headers.get("set-cookie").split(";")[0]);
     });
 
+    // 調整新舊憑證期限並嘗試續期，確認不會超出原有上限。
     await t.test("八小時上限與舊版憑證無法再延長", async () => {
         const cookie = await signIn(student.email, original);
         const filter = { userId: student.id };
@@ -363,6 +389,7 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         await sessions.deleteMany(filter);
     });
 
+    // 比對查詢與主動續期前後的期限，並測試失效憑證遭拒。
     await t.test("只有有效憑證可主動續期，查詢不會延長期限", async () => {
         const cookie = await signIn(student.email, original);
         const filter = { userId: student.id };
@@ -383,6 +410,7 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         assert.equal((await expired.json()).reason, "expired");
     });
 
+    // 比對預覽與執行管理指令後的帳號及憑證，確認異動範圍。
     await t.test("主控查詢與預覽不改資料，停用、恢復及強制登出只作用於目標帳號", async () => {
         const first = await signIn(student.email, original);
         const second = await signIn(student.email, original);
@@ -415,14 +443,18 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         assert.equal((await (await request("me", undefined, fresh)).json()).reason, "admin_logout");
         assert.equal((await request("me", undefined, other)).status, 200);
         const log = await actions.find({ userId: student.id }).sort({ changedAt: 1 }).toArray();
+        // 按紀錄順序取出操作名稱，核對停用、恢復與強制登出的順序。
         assert.deepEqual(log.map(row => row.action), ["disable", "enable", "logout"]);
+        // 逐筆確認管理紀錄含有操作者，且異動時間為日期物件。
         assert.ok(log.every(row => row.operator && row.changedAt instanceof Date));
         assert.match(await admin("history", student.id), /強制登出/);
     });
 
+    // 模擬過期和並行登入，驗證臨時密碼只能使用一次及改密碼前的限制。
     await t.test("臨時密碼限時且並行登入只能用一次，修改前不可讀課程、改名或續期", async () => {
         const email = student.email;
         const old = await signIn(email, original);
+        // 執行管理員重設密碼指令，從輸出擷取新核發的臨時密碼。
         async function issue() {
             const output = await admin("reset-password", student.id, "--confirm");
             return output.match(/臨時密碼（僅顯示一次）\s+(\S+)/)[1];
@@ -437,8 +469,11 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         assert.ok(stored.temporaryUntil > new Date() && stored.temporaryUntil - Date.now() <= 1800000);
         assert.ok(!JSON.stringify(stored).includes(temp));
         assert.ok(!JSON.stringify(await actions.find().toArray()).includes(temp));
+        // 以同一組臨時密碼同時登入兩次，測試並行使用限制。
         const logins = await Promise.all([1, 2].map(() => request("login", { email, password: temp })));
+        // 排序兩次登入的狀態碼，確認一次成功且一次遭拒。
         assert.deepEqual(logins.map(r => r.status).sort(), [200, 401]);
+        // 找出成功的登入回應，取得受限憑證供後續測試。
         const success = logins.find(r => r.ok);
         assert.deepEqual(await success.json(), { success: true, mustChangePassword: true });
         const cookie = success.headers.get("set-cookie").split(";")[0];
@@ -446,6 +481,7 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         assert.equal((await request("name", { name: "不應變更" }, cookie)).status, 403);
         assert.equal((await request("renew", {}, cookie)).status, 403);
         assert.equal((await fetch(base + "/api/courses", { headers: { cookie } })).status, 403);
+        // 用受限憑證送出新密碼與確認欄位，供測試一致及不一致的輸入。
         const setPassword = (value, confirmPassword = value) =>
             request("password", { newPassword: value, confirmPassword }, cookie);
         assert.equal((await setPassword(temp)).status, 400);
@@ -461,8 +497,10 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         await signIn(email, replacement);
     });
 
+    // 在本機請求附上轉送標頭，檢查登入 Cookie 仍適用於 HTTP。
     await t.test("本機 HTTP 忽略轉送標頭，登入 Cookie 保持可用", async t => {
         const local = createApp(db, { api: 1 }).listen(0, "127.0.0.1");
+        // 本機連線測試結束後關閉伺服器，釋放監聽連接埠。
         t.after(() => local.close());
         await once(local, "listening");
         const url = "http://127.0.0.1:" + local.address().port + "/api/auth/";
@@ -478,14 +516,17 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         assert.equal(next.status, 429);
     });
 
+    // 模擬代理轉送的連線協定，檢查登入、續期與登出的安全旗標。
     await t.test("代理模式要求 HTTPS，登入、續期和登出都保留 Secure", async t => {
         const { serverOptions } = require("../backend/server");
         const options = serverOptions({ HOST: "0.0.0.0", TRUST_PROXY: "1", NODE_ENV: "production" });
         const cloud = createApp(db, options).listen(0, "127.0.0.1");
+        // 關閉代理模式的測試伺服器，結束安全連線案例。
         t.after(() => cloud.close());
         await once(cloud, "listening");
         const url = "http://127.0.0.1:" + cloud.address().port;
         assert.equal((await fetch(url + "/login.html")).status, 200);
+        // 將自訂轉送標頭與帳號資料一起送出，模擬代理下的 POST 請求。
         const post = (action, body, headers) => fetch(url + "/api/auth/" + action, {
             method: "POST", headers: { "Content-Type": "application/json", ...headers },
             body: JSON.stringify(body)
@@ -510,11 +551,14 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
         }
     });
 
+    // 變換轉送位址鏈，驗證限流只依最接近伺服器的來源 IP 計算。
     await t.test("代理模式只採信最近一跳提供的來源 IP，分開計算限額", async t => {
         const cloud = createApp(db, { trustProxy: true, api: 1 }).listen(0, "127.0.0.1");
+        // 來源 IP 測試完成後關閉專用伺服器，避免限流計數延續。
         t.after(() => cloud.close());
         await once(cloud, "listening");
         const url = "http://127.0.0.1:" + cloud.address().port + "/api/auth/me";
+        // 將指定 IP 清單帶入轉送標頭，查詢登入狀態並觀察限流結果。
         const check = ips => fetch(url, {
             headers: { "X-Forwarded-Proto": "https", "X-Forwarded-For": ips }
         });
@@ -524,6 +568,7 @@ test("使用獨立 MongoDB 驗證 MiniClass 註冊與登入流程", async t => {
     });
 });
 
+// 傳入不同環境設定，核對監聽位置、HTTPS 要求與錯誤處理。
 test("本機與雲端監聽設定、HTTPS 要求及錯誤設定檢查", () => {
     const { serverOptions } = require("../backend/server");
     assert.deepEqual(serverOptions({}), {
@@ -534,7 +579,10 @@ test("本機與雲端監聽設定、HTTPS 要求及錯誤設定檢查", () => {
     });
     assert.equal(serverOptions({ NODE_ENV: "production" }).requireHttps, true);
     assert.equal(serverOptions({ HOST: "0.0.0.0" }).requireHttps, true);
+    // 傳入非數字的代理設定，確認設定解析會拒絕該值。
     assert.throws(() => serverOptions({ TRUST_PROXY: "true" }), /TRUST_PROXY/);
+    // 將帶協定的網址當成主機名稱，確認解析時回報主機錯誤。
     assert.throws(() => serverOptions({ HOST: "http://localhost" }), /HOST/);
+    // 指定超出範圍的連接埠，確認伺服器設定驗證失敗。
     assert.throws(() => serverOptions({ PORT: "65536" }), /PORT/);
 });

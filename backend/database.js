@@ -6,10 +6,10 @@ const { isIPv4 } = require("node:net");
 const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 
-// 部分 Windows 環境下 Node 只找到 127.0.0.1，無法解析 Atlas 的 SRV 記錄。
-// 僅在本機 DNS 拒絕查詢時，以使用中的網卡 DNS 重試，不改動系統設定。
+// Windows 本機 DNS 拒絕 SRV 查詢時，改用網卡的 DNS 重試，不更動系統設定。
 async function retryWithWindowsDns(error) {
     if (process.platform !== "win32" || error.code !== "ECONNREFUSED" ||
+        // 逐一檢查 DNS 位址，僅在全部指向本機時允許切換。
         error.syscall !== "querySrv" || !dns.getServers().every(ip => ip === "127.0.0.1" || ip === "::1")) {
         return false;
     }
@@ -32,6 +32,7 @@ async function retryWithWindowsDns(error) {
     }
 }
 
+// 檢查環境中的連線字串，遇到特定 Windows DNS 問題時重試一次。
 async function connectDatabase() {
     const uri = process.env.MONGODB_URI?.trim();
     if (!uri || /[<>]/.test(uri)) {
@@ -45,6 +46,7 @@ async function connectDatabase() {
     }
 }
 
+// 建立 MongoDB 連線並以 ping 確認可用，失敗時關閉連線。
 async function openDatabase(uri) {
     const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10000 });
     try {
@@ -58,6 +60,7 @@ async function openDatabase(uri) {
     }
 }
 
+// 建立索引與預設時段，並將舊版繳交資料拆分為草稿和正式紀錄。
 async function ensureIndexes(db) {
     await db.collection("users").createIndex({ email: 1 }, { unique: true });
     await db.collection("users").createIndex({ id: 1 }, { unique: true });
@@ -96,11 +99,13 @@ async function ensureIndexes(db) {
     const submissionCollection = db.collection("assignmentSubmissions");
     await submissionCollection.createIndex({ assignmentId: 1, submittedAt: -1 });
     const indexes = await submissionCollection.indexes();
+    // 找出限制每位學生每份作業只能繳交一次的舊索引，準備移除。
     const legacyUniqueIndex = indexes.find(index =>
         index.unique && index.key.assignmentId === 1 && index.key.studentId === 1 &&
         Object.keys(index.key).length === 2
     );
     if (legacyUniqueIndex) await submissionCollection.dropIndex(legacyUniqueIndex.name);
+    // 找出只用請求識別碼判定唯一性的舊索引，供改用複合索引。
     const requestIdIndex = indexes.find(index =>
         index.unique && index.key.requestId === 1 && Object.keys(index.key).length === 1
     );
@@ -126,9 +131,12 @@ async function ensureIndexes(db) {
     }).toArray();
     for (const row of legacyRows) {
         const files = row.files || [];
+        // 依草稿狀態篩出附件，供建立獨立的草稿紀錄。
         const draftFiles = files.filter(file => file.status === "draft");
         const formalFiles = files
+            // 排除草稿附件，保留正式繳交的檔案。
             .filter(file => file.status !== "draft")
+            // 複製原有檔案資料，將狀態統一設為已提交。
             .map(file => ({ ...file, status: "submitted" }));
         const hasFormalSubmission = row.status === "submitted" ||
             !!row.submittedAt || !!row.text || formalFiles.length > 0;
@@ -145,6 +153,7 @@ async function ensureIndexes(db) {
                 studentName: row.studentName,
                 status: "draft",
                 text: draftText,
+                // 為每個草稿附件補上草稿識別碼，保留原有檔案資料。
                 files: draftFiles.map(file => ({ ...file, status: "draft", draftId })),
                 createdAt: row.createdAt || row.updatedAt || new Date(),
                 updatedAt: row.updatedAt || new Date()
@@ -177,7 +186,9 @@ async function ensureIndexes(db) {
             }
         );
         if (draftFiles.length) {
+            // 收集舊版草稿附件識別碼，準備更新檔案所屬草稿。
             const draftFileIds = draftFiles.map(file => file.id)
+                // 過濾無效識別碼，再轉成 ObjectId 以批次比對檔案。
                 .filter(ObjectId.isValid).map(id => new ObjectId(id));
             if (draftFileIds.length) {
                 await db.collection("submissionFiles.files").updateMany(
@@ -196,7 +207,7 @@ async function ensureIndexes(db) {
     await db.collection("assignmentSubmissions").createIndex({ courseId: 1, submittedAt: -1 });
 }
 
-// 驅動程式的完整錯誤可能含有連線資訊，終端機只顯示排查提示。
+// 依錯誤類型顯示排查提示並設定失敗代碼，避免洩漏原始連線資訊。
 function reportError(error) {
     if (error.message === "MISSING_URI" || error.name === "MongoParseError") {
         console.error("請檢查目前環境的 MONGODB_URI 是否完整，並替換連線字串中的帳號與密碼。");

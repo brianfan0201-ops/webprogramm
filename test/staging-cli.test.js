@@ -9,14 +9,17 @@ const { join } = require("node:path");
 const { scripts } = require("../package.json");
 const staging = require("../package-staging.json");
 
+// 用替身程式接收測試環境指令，檢查連線設定、參數與結束代碼。
 test("雲端指令只使用測試設定，保留參數及結束狀態", t => {
     // 在獨立目錄用替身程式接收參數，不讀取專案環境檔，也不連線。
     const root = mkdtempSync(join(tmpdir(), "miniclass-cli-"));
+    // 測試完成後清除本次建立的臨時目錄和替身檔案。
     t.after(() => rmSync(root, { recursive: true, force: true }));
     mkdirSync(join(root, "backend"));
     for (const file of ["package-staging.json", "backend/staging-cli.js"]) {
         copyFileSync(join(__dirname, "..", file), join(root, file));
     }
+    // 依名稱後綴篩出測試環境指令，比對設定檔中的指令清單。
     const aliases = Object.keys(scripts).filter(key => key.endsWith(":staging"));
     assert.deepEqual(aliases.sort(), Object.keys(staging.scripts).sort());
     for (const name of aliases) {
@@ -27,6 +30,7 @@ test("雲端指令只使用測試設定，保留參數及結束狀態", t => {
             process.exitCode = 7;
         `);
     }
+    // 帶入衝突的環境變數執行指令，驗證子程序使用指定設定檔。
     const run = (name, ...args) => spawnSync(process.execPath, ["backend/staging-cli.js", ...args], {
         cwd: root, encoding: "utf8",
         env: { ...process.env, npm_lifecycle_event: name, MONGODB_DB: "other", MONGODB_URI: "mongodb://other" }
