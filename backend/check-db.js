@@ -3,6 +3,7 @@
 const { connectDatabase, reportError } = require("./database");
 const adminCommand = require("./admin-command");
 
+// 試讀一筆使用者資料來確認連線與權限，完成後關閉連線。
 async function check() {
     const { client, db } = await connectDatabase();
     try {

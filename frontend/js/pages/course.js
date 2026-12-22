@@ -18,6 +18,7 @@ let canDelete = false;
 let currentCapacity;
 const capacityInput = document.getElementById("edit-capacity");
 
+// 建立作業卡片，依角色顯示全班繳交人數或個人狀態與截止時間。
 function courseAssignmentCard(assignment, user, memberCount) {
     const card = document.createElement("article");
     card.className = "card assignment-card";
@@ -45,6 +46,7 @@ function courseAssignmentCard(assignment, user, memberCount) {
     return card;
 }
 
+// 清空舊清單，將作業卡片加入對應角色的區塊並切換空白提示。
 function renderCourseAssignments(assignments, user, memberCount) {
     const teacherList = document.getElementById("teacher-assignment-list");
     const studentList = document.getElementById("student-assignment-list");
@@ -60,6 +62,7 @@ function renderCourseAssignments(assignments, user, memberCount) {
     }
 }
 
+// 查詢課程作業，比對請求版本後才更新清單或顯示錯誤。
 async function refreshCourseAssignments(user, course, version) {
     const error = document.getElementById(user.role === "teacher"
         ? "teacher-assignment-error"
@@ -77,6 +80,7 @@ async function refreshCourseAssignments(user, course, version) {
     }
 }
 
+// 將學生姓名與信箱逐列填入名單，無人修課時改顯示提示。
 function renderMembers(students) {
     const list = document.getElementById("member-list");
     list.replaceChildren();
@@ -96,6 +100,7 @@ function renderMembers(students) {
     }
 }
 
+// 填入課程詳情，依身分、時段和人數設定可用連結與管理操作。
 function renderCourse(course, user) {
     document.title = course.name + " | MiniClass";
     document.getElementById("main-content").dataset.courseId = course.id;
@@ -133,6 +138,7 @@ function renderCourse(course, user) {
     document.getElementById("student-assignment-section").hidden = user.role !== "student";
 }
 
+// 課程載入失敗時隱藏各內容區塊，更新頁面標題並顯示原因。
 function showCourseError(message) {
     document.title = "無法開啟課程 | MiniClass";
     courseTitle.textContent = "無法開啟課程";
@@ -143,6 +149,7 @@ function showCourseError(message) {
     }
 }
 
+// 切換編輯與刪除面板，同步展開狀態並清除先前的操作訊息。
 function setCoursePanel(panel) {
     editPanel.hidden = panel !== editPanel;
     deletePanel.hidden = panel !== deletePanel;
@@ -154,6 +161,7 @@ function setCoursePanel(panel) {
     copyStatus.textContent = "";
 }
 
+// 切換編輯面板，開啟時帶入目前課名、說明與名額。
 editButton.addEventListener("click", function () {
     if (!editPanel.hidden) {
         setCoursePanel(null);
@@ -166,20 +174,24 @@ editButton.addEventListener("click", function () {
     editForm.elements.name.focus();
 });
 
+// 切換刪除確認面板，展開時將焦點移至面板內的操作按鈕。
 deleteButton.addEventListener("click", function () {
     setCoursePanel(deletePanel.hidden ? deletePanel : null);
     if (!deletePanel.hidden) deletePanel.querySelector("[data-action]").focus();
 });
 
+// 取消編輯時收起面板，將焦點移回編輯按鈕。
 editPanel.querySelector("[data-action]").addEventListener("click", function () {
     setCoursePanel(null);
     editButton.focus();
 });
+// 取消刪除時收起確認面板，將焦點移回刪除按鈕。
 deletePanel.querySelector("[data-action]").addEventListener("click", function () {
     setCoursePanel(null);
     deleteButton.focus();
 });
 
+// 依儲存進度與刪除資格啟停按鈕，避免重複操作。
 function setSaving(pending) {
     editButton.disabled = saveButton.disabled = pending;
     deleteButton.disabled = confirmDeleteButton.disabled = pending || !canDelete;
@@ -187,6 +199,7 @@ function setSaving(pending) {
     deletePanel.querySelector("[data-action]").disabled = pending;
 }
 
+// 儲存課程後刷新詳情與名單，名額僅在可編輯且有變更時送出。
 editForm.addEventListener("submit", async function (event) {
     event.preventDefault();
     if (saveButton.disabled) return;
@@ -207,6 +220,7 @@ editForm.addEventListener("submit", async function (event) {
     }
 });
 
+// 確認後停用操作並刪除課程，成功返回課程清單，失敗則顯示原因。
 confirmDeleteButton.addEventListener("click", async function () {
     if (confirmDeleteButton.disabled) return;
     setSaving(true);
@@ -219,6 +233,7 @@ confirmDeleteButton.addEventListener("click", async function () {
     }
 });
 
+// 將課程代碼寫入剪貼簿，失敗時顯示代碼供手動複製。
 document.getElementById("copy-code-btn").addEventListener("click", async function () {
     const code = document.getElementById("course-code").textContent;
     try {
@@ -229,6 +244,7 @@ document.getElementById("copy-code-btn").addEventListener("click", async functio
     }
 });
 
+// 取得正式名單，僅用最新請求的結果更新表格與修課人數。
 async function refreshMembers(version) {
     const memberError = document.getElementById("member-list-error");
     try {
@@ -247,6 +263,7 @@ async function refreshMembers(version) {
     }
 }
 
+// 載入課程、時段與作業，教師另載入名單，並以版本號排除舊回應。
 async function refreshCourse(user) {
     const version = ++detailVersion;
     try {
@@ -262,6 +279,7 @@ async function refreshCourse(user) {
     }
 }
 
+// 驗證登入後重設管理面板，載入課程資料再顯示頁面。
 async function initializeCourse() {
     const user = await loadProtectedUser();
     if (!user) return;
@@ -277,10 +295,12 @@ async function initializeCourse() {
 document.getElementById("logout-btn").addEventListener("click", logout);
 window.addEventListener("pageshow", initializeCourse);
 window.addEventListener("pagehide", hideProtectedPage);
+// 收到個人資料變更通知時，以目前教師姓名更新授課欄位。
 window.addEventListener("profilechange", () => {
     const user = getCurrentUser();
     if (user?.role === "teacher") document.getElementById("course-teacher").textContent = user.name;
 });
+// 返回頁面時若已登入且未操作管理面板，就重新載入課程。
 document.addEventListener("visibilitychange", function () {
     const user = getCurrentUser();
     if (user && !document.hidden && !document.body.hidden && editPanel.hidden && deletePanel.hidden && !saveButton.disabled) {

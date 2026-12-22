@@ -8,6 +8,7 @@ const sampleCourses = require("./data/courses.json");
 const { DEFAULT_CAPACITY } = require("./periods");
 const adminCommand = require("./admin-command");
 
+// 以隨機密碼建立缺少的範例帳號，成功新增才通知呼叫端。
 async function seedUsers(db, onCreated) {
     await ensureIndexes(db);
     for (const account of accounts) {
@@ -22,11 +23,13 @@ async function seedUsers(db, onCreated) {
     }
 }
 
+// 確認範例師生帳號齊全，再批次補建課程並回傳新增數量。
 async function seedCourses(db) {
     for (const { id, email, role } of accounts) {
         const account = await db.collection("users").findOne({ id, email, role }, { projection: { _id: 1 } });
         if (!account) throw new Error("MISSING_DEMO_USERS");
     }
+    // 將各課程轉為批次寫入指令，只在新增時設定名額與待分發名單。
     const result = await db.collection("courses").bulkWrite(sampleCourses.map(course => ({
         updateOne: {
             filter: { id: course.id, teacherId: course.teacherId },
@@ -37,6 +40,7 @@ async function seedCourses(db) {
     return result.upsertedCount;
 }
 
+// 依參數選擇是否建立帳號，再匯入範例課程並關閉連線。
 async function main() {
     const { client, db } = await connectDatabase();
     try {
@@ -44,6 +48,7 @@ async function main() {
             await ensureIndexes(db);
         } else {
             console.log("新帳號的隨機密碼只顯示一次，請妥善保存。");
+            // 僅在新增帳號時輸出信箱與隨機密碼，供首次登入使用。
             await seedUsers(db, (email, password) => console.log(email, password));
             console.log("測試帳號已準備好，既有帳號與密碼均保持不變。");
         }

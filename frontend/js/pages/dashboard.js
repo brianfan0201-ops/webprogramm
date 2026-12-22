@@ -15,7 +15,7 @@ const schedule = document.createElement("section");
 const homeError = document.createElement("p");
 const today = new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", dateStyle: "full" });
 
-// 沿用既有網址。每次只顯示一個工作區，切換時保留搜尋和未送出的表單。
+// 依網址片段和角色切換首頁、課程或選課區，保留搜尋與未送出的表單。
 function showView() {
     const user = getCurrentUser();
     if (!user) return;
@@ -38,19 +38,23 @@ function showView() {
     document.title = (courses ? "我的課程" : selecting ? "選課與結果" : "個人首頁") + " | MiniClass";
 }
 
+// 將焦點移到主要內容並捲回頁首，方便從新區塊開始瀏覽。
 function focusView() {
     main.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: "instant" });
 }
 
+// 建立首頁統計、課程與時段區塊，設定導覽連結和切換事件。
 function setupOverview() {
     main.tabIndex = -1;
     document.querySelector('.nav-link[href="index.html"]').href = "#home";
     document.querySelector('.nav-link[href*="#course-list"]').href = "#course-list";
+    // 攔截跳至內容連結的預設行為，直接將焦點移到主區塊。
     document.querySelector(".skip-link").addEventListener("click", event => {
         event.preventDefault();
         main.focus();
     });
+    // 網址片段改變時切換顯示區塊，再重設焦點與捲動位置。
     window.addEventListener("hashchange", () => {
         showView();
         focusView();
@@ -90,6 +94,7 @@ function setupOverview() {
 
 setupOverview();
 
+// 複製課程卡片範本，依角色填入教師、修課人數與課程連結。
 function makeCourseCard(course, user) {
     const template = document.getElementById("course-card-template");
     const card = template.content.firstElementChild.cloneNode(true);
@@ -112,6 +117,7 @@ function makeCourseCard(course, user) {
 let myCourses = [];
 let listVersion = 0;
 
+// 以課名、課號或教師姓名比對關鍵字，重建課程清單並顯示搜尋結果。
 function renderCourseList() {
     const user = getCurrentUser();
     if (!user) return;
@@ -147,10 +153,12 @@ let periods;
 let saving = false;
 let lastSnapshot = "";
 
+// 依開放標記與開始時間判斷時段為開放中、尚未開始或已關閉。
 function periodState(period) {
     return period.open ? "開放中" : period.startAt ? "尚未開始" : "已關閉";
 }
 
+// 將時段狀態、起訖時間和重複週期整理成頁面提示。
 function showPeriod(kind, label) {
     const period = periods[kind];
     const info = document.getElementById(kind + "-period");
@@ -167,9 +175,12 @@ function showPeriod(kind, label) {
     info.dataset.open = String(period.open);
 }
 
+// 依角色統計課程與選課狀態，顯示最多三門課的捷徑和重要時段。
 function renderOverview(teacher) {
+    // 教師加總各課待分發人次，學生則篩出本人待分發的課程計數。
     const pending = teacher ? myCourses.reduce((count, c) => count + c.pendingCount, 0)
         : catalog.filter(c => c.pending).length;
+    // 教師加總修課人次，學生則統計開放中、尚未登記且有名額的課程。
     const total = teacher ? myCourses.reduce((count, c) => count + c.memberCount, 0)
         : catalog.filter(c => periods?.select.open && !c.pending && c.memberCount < c.capacity).length;
     document.getElementById("course-label").textContent = teacher ? "開設課程" : "修讀課程";
@@ -195,6 +206,7 @@ function renderOverview(teacher) {
         return;
     }
     const courses = [...myCourses];
+    // 教師首頁依待分發人數由多到少排列課程。
     if (teacher) courses.sort((a, b) => b.pendingCount - a.pendingCount);
     for (const course of courses.slice(0, 3)) {
         const link = document.createElement("a");
@@ -231,6 +243,7 @@ function renderOverview(teacher) {
     }
 }
 
+// 將課號、課名與說明組成一列，加入指定容器並回傳該列。
 function selectionRow(container, course, detail) {
     const row = document.createElement("article");
     row.className = "selection-row";
@@ -245,12 +258,15 @@ function selectionRow(container, course, detail) {
     return row;
 }
 
+// 彙整待分發登記、分發結果與名單異動，另取前三筆作為首頁摘要。
 function renderResults(results, changes = []) {
     const container = document.getElementById("selection-results");
     const latest = document.getElementById("overview-results");
     latest.replaceChildren();
     container.replaceChildren();
+    // 從選課目錄篩出本人已登記且仍待分發的課程。
     const pending = catalog.filter(course => course.pending);
+    // 合併名單異動與分發紀錄，依異動或截止時間由新到舊排序。
     const history = [...changes, ...results].sort((a, b) =>
         (b.changedAt || b.closedAt).localeCompare(a.changedAt || a.closedAt));
     const labels = {
@@ -281,6 +297,7 @@ function renderResults(results, changes = []) {
             cancel.className = "btn btn-danger";
             cancel.textContent = "取消登記";
             cancel.setAttribute("aria-label", "取消登記 " + item.number + " " + item.name);
+            // 確認取消意願後，帶入課程識別碼撤回本輪登記。
             cancel.addEventListener("click", () => {
                 if (window.confirm("取消「" + item.number + " · " + item.name + "」的登記？取消後不參與本次分發。")) {
                     return submitRegistration({ courseId: item.id }, true);
@@ -293,10 +310,12 @@ function renderResults(results, changes = []) {
     if (!latest.childElementCount) latest.textContent = "尚無登記或分發紀錄。";
 }
 
+// 依關鍵字列出課程，根據時段、剩餘名額與登記狀態調整按鈕。
 function renderCatalog() {
     const keyword = catalogSearch.value.trim().toLowerCase();
     catalogList.replaceChildren();
     for (const course of catalog) {
+        // 將課名和課號轉成小寫，任一欄包含關鍵字就保留該課程。
         if (![course.name, course.number].some(value => value.toLowerCase().includes(keyword))) continue;
         const remaining = course.capacity - course.memberCount;
         const row = selectionRow(catalogList, course, course.teacherName + " · 剩餘 " + remaining +
@@ -308,12 +327,14 @@ function renderCatalog() {
         button.textContent = course.pending ? "已登記" : !remaining ? "已額滿" :
             !periods?.select.open ? "未開放" : "登記選課";
         button.setAttribute("aria-label", button.textContent + " " + course.name);
+        // 點擊登記按鈕時，將該列的課程識別碼交給選課流程。
         button.addEventListener("click", () => submitRegistration({ courseId: course.id }));
         row.append(button);
     }
     if (!catalogList.childElementCount) catalogList.textContent = keyword ? "找不到符合的課程。" : "暫無其他課程。";
 }
 
+// 依儲存進度與開放時段啟停開課、登記和取消按鈕。
 function updateControls() {
     createButton.disabled = confirmCreate.disabled = saving || !periods?.create.open;
     confirmJoin.disabled = saving || !periods?.select.open;
@@ -322,6 +343,7 @@ function updateControls() {
     }
 }
 
+// 取得首頁資料，比對請求版本與上次內容，略過過時或未變動的結果。
 async function refreshCourseList(force = false) {
     document.getElementById("welcome-message").textContent = today.format(new Date());
     const version = ++listVersion;
@@ -365,6 +387,7 @@ async function refreshCourseList(force = false) {
     renderOverview(teacher);
 }
 
+// 切換開課表單並清除舊輸入與錯誤，展開時聚焦課名欄位。
 function showCreateForm(open) {
     createForm.hidden = !open;
     createButton.setAttribute("aria-expanded", String(open));
@@ -373,10 +396,13 @@ function showCreateForm(open) {
     if (open) createForm.elements.name.focus();
 }
 
+// 依表單目前是否隱藏，切換開課表單的顯示狀態。
 createButton.addEventListener("click", () => showCreateForm(createForm.hidden));
+// 取消開課時若沒有進行中的儲存請求，就收起表單。
 createForm.querySelector("[data-action]").addEventListener("click", () => {
     if (!saving) showCreateForm(false);
 });
+// 在開放時段送出開課資料，成功後刷新清單並顯示加入代碼。
 createForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (saving || !periods?.create.open) return;
@@ -399,6 +425,7 @@ createForm.addEventListener("submit", async event => {
     }
 });
 
+// 帶入當前梯次登記或取消選課，完成後重新整理課程與結果。
 async function submitRegistration(fields, cancel = false) {
     if (saving || !periods?.select.open) return;
     saving = true;
@@ -424,13 +451,16 @@ async function submitRegistration(fields, cancel = false) {
     }
 }
 
+// 攔截表單送出事件，使用輸入的課程代碼登記選課。
 joinForm.addEventListener("submit", event => {
     event.preventDefault();
     return submitRegistration({ code: joinForm.elements.code.value });
 });
 catalogSearch.addEventListener("input", renderCatalog);
+// 點擊重新整理時略過內容比對，強制更新選課畫面。
 document.getElementById("refresh-selection").addEventListener("click", () => refreshCourseList(true));
 
+// 驗證登入並套用角色權限，切換指定區塊並載入首頁資料。
 async function initializeDashboard() {
     const user = await loadProtectedUser();
     if (!user) return;
@@ -444,6 +474,7 @@ async function initializeDashboard() {
     if (window.location.hash) window.scrollTo({ top: 0, behavior: "instant" });
 }
 
+// 僅在已登入、頁面可見且未儲存時重新查詢課程清單。
 function refreshVisiblePage() {
     if (!saving && !document.hidden && !document.body.hidden && getCurrentUser()) return refreshCourseList();
 }

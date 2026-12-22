@@ -12,12 +12,14 @@ const studentList = document.getElementById("student-grade-list");
 const studentEmpty = document.getElementById("student-empty");
 let assignmentRows = [];
 
+// 將日期轉成繁體中文格式，缺少或無效時以破折號表示。
 function formatDate(value) {
     if (!value) return "—";
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("zh-TW");
 }
 
+// 依指定標籤建立元素，以純文字填入內容後加入父元素。
 function addText(parent, tag, text, className) {
     const element = document.createElement(tag);
     element.textContent = text;
@@ -26,6 +28,7 @@ function addText(parent, tag, text, className) {
     return element;
 }
 
+// 顯示單次繳交的次序、時間、文字及下載連結，並標記最新紀錄。
 function renderSubmissionAttempt(submission, attemptNumber, latest = false) {
     const section = document.createElement("section");
     section.className = "submission-attempt";
@@ -40,12 +43,14 @@ function renderSubmissionAttempt(submission, attemptNumber, latest = false) {
         const link = document.createElement("a");
         link.className = "attachment-item";
         link.textContent = file.filename || "下載繳交檔案";
+        // 將檔案識別碼編入作業下載網址，供教師取得繳交附件。
         link.href = "/api/assignments/files/" + encodeURIComponent(file.id);
         section.append(link);
     }
     return section;
 }
 
+// 展開最新繳交並收合舊紀錄，依滿分與既有評分建立批改表單。
 function renderSubmission(row, assignment) {
     const card = document.createElement("article");
     card.className = "card grading-card";
@@ -112,6 +117,7 @@ function renderSubmission(row, assignment) {
     if (row.grade) saved.textContent = "上次評分：" + formatDate(row.grade.gradedAt);
     form.append(saved);
 
+    // 送出分數與回饋，依結果顯示儲存時間或錯誤訊息。
     form.addEventListener("submit", async event => {
         event.preventDefault();
         message.textContent = "";
@@ -132,8 +138,10 @@ function renderSubmission(row, assignment) {
     return card;
 }
 
+// 依選取的作業重建學生批改清單，沒有資料時顯示對應提示。
 function renderTeacherAssignment() {
     submissionList.replaceChildren();
+    // 比對下拉選單的值，找出目前要批改的作業。
     const assignment = assignmentRows.find(row => row.id === assignmentSelect.value);
     if (!assignment) {
         teacherEmpty.hidden = false;
@@ -145,6 +153,7 @@ function renderTeacherAssignment() {
     for (const row of assignment.submissions) submissionList.append(renderSubmission(row, assignment));
 }
 
+// 逐份檢查繳交與評分狀態，顯示未繳、待批改或成績與回饋。
 function renderStudentGrades(rows) {
     studentList.replaceChildren();
     studentEmpty.hidden = rows.length > 0;
@@ -167,6 +176,7 @@ function renderStudentGrades(rows) {
     }
 }
 
+// 驗證登入與課程參數後，依角色載入教師批改清單或個人成績。
 async function initializeGrading() {
     const user = await loadProtectedUser();
     if (!user) return;

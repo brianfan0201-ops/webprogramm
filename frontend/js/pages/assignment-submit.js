@@ -1,5 +1,6 @@
 "use strict";
 
+// 以檔名建立附件連結，可預覽的檔案另開分頁顯示。
 function makeAssignmentFileLink(file) {
     const link = document.createElement("a");
     link.href = assignmentFilePreviewUrl(file);
@@ -12,6 +13,7 @@ function makeAssignmentFileLink(file) {
     return link;
 }
 
+// 清空清單再逐一加入附件連結，依檔案數量切換提示。
 function renderFileLinks(list, files, emptyMessage) {
     list.replaceChildren();
     for (const file of files || []) {
@@ -23,11 +25,13 @@ function renderFileLinks(list, files, emptyMessage) {
     if (emptyMessage) emptyMessage.hidden = !!files?.length;
 }
 
+// 將作業與學生識別碼編入查詢參數，產生教師查看個人紀錄的網址。
 function teacherStudentDetailUrl(assignmentId, studentId) {
     return "submit.html?id=" + encodeURIComponent(assignmentId) +
         "&studentId=" + encodeURIComponent(studentId);
 }
 
+// 逐列呈現學生的繳交狀態、時間與次數，附上個人紀錄連結。
 function renderTeacherSubmissions(students, assignmentId) {
     const body = document.getElementById("teacher-submission-list");
     body.replaceChildren();
@@ -61,6 +65,7 @@ function renderTeacherSubmissions(students, assignmentId) {
     }
 }
 
+// 逐次列出學生的正式繳交內容，並附上各次關聯的草稿快照。
 function renderTeacherStudentHistory(result) {
     const heading = document.getElementById("teacher-student-detail-title");
     const empty = document.getElementById("teacher-student-detail-empty");
@@ -97,6 +102,7 @@ function renderTeacherStudentHistory(result) {
     }
 }
 
+// 統計未繳交人數並列出學號和姓名，無人缺交時顯示提示。
 function renderTeacherPendingStudents(students) {
     const section = document.getElementById("teacher-pending-students");
     const heading = document.getElementById("teacher-pending-students-title");
@@ -117,6 +123,7 @@ function renderTeacherPendingStudents(students) {
     }
 }
 
+// 將說明、附件連結與上傳時間組成內容區塊，加入指定容器。
 function appendSubmissionContent(container, title, text, files) {
     const section = document.createElement("section");
     const heading = document.createElement("h4");
@@ -142,6 +149,7 @@ function appendSubmissionContent(container, title, text, files) {
     container.append(section);
 }
 
+// 載入作業與附件，依角色和網址顯示教師查詢畫面或學生繳交表單。
 async function initializeAssignmentSubmitPage() {
     const user = await loadProtectedUser();
     if (!user) return;
@@ -213,20 +221,24 @@ async function initializeAssignmentSubmitPage() {
             let requestId = null;
             let loadedFormalDraft = false;
 
+            // 更換正式附件時清除已上傳檔案對照表，重設本次請求識別碼。
             formalFileInput.addEventListener("change", () => {
                 stagedFormalFiles = new Map();
                 requestId = null;
             });
+            // 修改正式說明時重設請求識別碼，讓新內容可另行提交。
             formalTextInput.addEventListener("input", () => {
                 requestId = null;
             });
 
+            // 重讀草稿、待提交附件和繳交歷程，僅首次載入時回填正式說明。
             async function refreshOwnSubmission() {
                 const result = await getAssignmentSubmissions(assignmentId);
                 const submissions = result.submissions || [];
                 const draft = result.draft;
                 const draftFiles = draft?.files || [];
                 const pendingFormalFiles = result.pendingFiles || [];
+                // 收集待提交附件識別碼，供正式繳交時合併新上傳的檔案。
                 pendingFormalFileIds = pendingFormalFiles.map(file => file.id);
                 if (!loadedFormalDraft) {
                     formalTextInput.value = result.formalDraft?.text || "";
@@ -252,6 +264,7 @@ async function initializeAssignmentSubmitPage() {
                     remove.type = "button";
                     remove.className = "btn btn-danger";
                     remove.textContent = "刪除草稿";
+                    // 停用按鈕後刪除指定草稿附件，成功再刷新個人繳交資料。
                     remove.onclick = async () => {
                         remove.disabled = true;
                         try {
@@ -279,6 +292,7 @@ async function initializeAssignmentSubmitPage() {
                     remove.className = "btn btn-danger";
                     remove.textContent = "移除正式附件";
                     remove.disabled = dueAt <= new Date();
+                    // 依檔案識別碼移除待提交附件，完成後重新載入檔案清單。
                     remove.onclick = async () => {
                         remove.disabled = true;
                         error.textContent = "";
@@ -317,6 +331,7 @@ async function initializeAssignmentSubmitPage() {
                     deleteButton.className = "btn btn-danger";
                     deleteButton.textContent = "刪除此筆繳交紀錄";
                     deleteButton.hidden = dueAt <= new Date();
+                    // 確認後刪除指定的正式繳交紀錄，再刷新歷程與草稿。
                     deleteButton.onclick = async () => {
                         if (!window.confirm("確定要刪除此筆正式繳交紀錄嗎？")) return;
                         deleteButton.disabled = true;
@@ -345,6 +360,7 @@ async function initializeAssignmentSubmitPage() {
                 textInput.disabled = fileInput.disabled = formalTextInput.disabled =
                     formalFileInput.disabled = submitButton.disabled = true;
                 saveDraftButton.disabled = true;
+                // 作業截止後逐一停用草稿附件的刪除按鈕。
                 document.querySelectorAll("#draft-submission-files button").forEach(button => {
                     button.disabled = true;
                 });
@@ -352,6 +368,7 @@ async function initializeAssignmentSubmitPage() {
                 submissionStatus.textContent += "已截止，無法再繳交。";
             }
 
+            // 先儲存草稿文字，再逐一上傳附件並重新載入草稿。
             saveDraftButton.onclick = async () => {
                 saveDraftButton.disabled = true;
                 const files = [...fileInput.files];
@@ -369,6 +386,7 @@ async function initializeAssignmentSubmitPage() {
                 }
             };
 
+            // 暫存正式說明並上傳附件，合併檔案後以同一請求識別碼避免重複繳交。
             submitButton.onclick = async () => {
                 if (!window.confirm("確定要正式繳交目前的正式內容，並關聯目前已儲存的草稿嗎？")) return;
                 submitButton.disabled = true;

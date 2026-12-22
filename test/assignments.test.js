@@ -12,11 +12,13 @@ const { seedUsers, seedCourses } = require("../backend/seed");
 const { hashPassword } = require("../backend/password");
 const accounts = require("../backend/data/users.json");
 
+// 用獨立資料庫模擬多位師生，驗證作業權限、繳交歷程與舊資料轉換。
 test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => {
     const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
     const client = new MongoClient(mongo.getUri());
     const db = client.db("assignments_test");
     const server = createApp(db).listen(0, "127.0.0.1");
+    // 測試結束時依序關閉 HTTP 服務、資料庫連線和臨時副本集。
     t.after(async () => {
         server.close();
         await client.close();
@@ -25,9 +27,11 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     await once(server, "listening");
     const base = "http://127.0.0.1:" + server.address().port + "/api/";
     const passwords = new Map();
+    // 以信箱記下匯入時產生的密碼，供師生登入測試使用。
     await seedUsers(db, (email, password) => passwords.set(email, password));
     await seedCourses(db);
     await db.collection("users").updateOne(
+        // 找出範例學生，為學號排序測試指定更新對象。
         { id: accounts.find(account => account.role === "student").id },
         { $set: { studentNumber: "100" } }
     );
@@ -63,6 +67,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     await db.collection("users").insertOne(secondTeacherAccount);
     passwords.set(secondTeacherAccount.email, secondTeacherPassword);
 
+    // 帶入登入憑證與選用的 JSON 內容送出請求，比對預期狀態碼。
     async function request(cookie, method, path, body, status = 200) {
         const headers = { cookie };
         const options = { method, headers };
@@ -76,6 +81,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
         return { result, response };
     }
 
+    // 用範例帳號及對應密碼登入，從回應取出 Cookie。
     async function login(account) {
         const { response } = await request("", "POST", "auth/login", {
             email: account.email,
@@ -84,6 +90,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
         return response.headers.get("set-cookie").split(";")[0];
     }
 
+    // 以二進位內容和編碼檔名模擬上傳，核對回應狀態碼。
     async function upload(cookie, path, filename, content, status = 201) {
         const response = await fetch(base + path, {
             method: "POST",
@@ -99,14 +106,17 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
         return result;
     }
 
+    // 將文字、檔案及請求識別碼送到正式繳交路徑，檢查預期結果。
     async function formalSubmit(cookie, assignmentId, text, fileIds = [], requestId = randomUUID(), status = 200) {
         return request(cookie, "POST", "assignments/" + assignmentId + "/submissions/submit", {
             text, fileIds, requestId
         }, status);
     }
 
+    // 從範例帳號選出教師登入，取得發布與查看作業的憑證。
     const teacher = await login(accounts.find(account => account.role === "teacher"));
     const secondTeacher = await login(secondTeacherAccount);
+    // 從範例帳號選出學生登入，取得測試個人繳交的憑證。
     const student = await login(accounts.find(account => account.role === "student"));
     const secondStudent = await login(secondStudentAccount);
 
@@ -180,14 +190,17 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     const teacherSubmissions = await request(teacher, "GET", "assignments/" + assignment.id + "/submissions");
     assert.equal(teacherSubmissions.result.submissions.length, 1);
     assert.deepEqual(
+        // 取出未繳學生識別碼，確認名單只剩第二位學生。
         teacherSubmissions.result.notSubmitted.map(student => student.id),
         [secondStudentAccount.id]
     );
     assert.deepEqual(
+        // 以學生識別碼對照繳交狀態和次數，逐人驗證教師端統計。
         Object.fromEntries(teacherSubmissions.result.students.map(student => [
             student.id, [student.submitted, student.submissionCount]
         ])),
         {
+            // 找出範例學生，設定已繳交一次的預期結果。
             [accounts.find(account => account.role === "student").id]: [true, 1],
             [secondStudentAccount.id]: [false, 0]
         }
@@ -196,6 +209,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
         teacher,
         "GET",
         "assignments/" + assignment.id + "/submissions/students/" +
+            // 取範例學生識別碼組成歷程網址，驗證教師可查看該生紀錄。
             accounts.find(account => account.role === "student").id
     );
     assert.equal(teacherStudentHistory.result.submissionCount, 1);
@@ -221,6 +235,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
         secondTeacher,
         "GET",
         "assignments/" + assignment.id + "/submissions/students/" +
+            // 取出同一學生識別碼，測試其他教師無法讀取其繳交歷程。
             accounts.find(account => account.role === "student").id,
         undefined,
         404
@@ -261,6 +276,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     const draftAssignment = draftCreated.result.assignment;
     const emptyCourseStats = await request(teacher, "GET", "assignments/course/course001");
     const emptyAssignmentStats = emptyCourseStats.result.assignments.find(
+        // 比對作業識別碼，確認新作業的初始繳交人數為零。
         row => row.id === draftAssignment.id
     );
     assert.equal(emptyCourseStats.result.memberCount, 2);
@@ -280,6 +296,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     assert.equal(draftBeforeSubmit.result.submissions.length, 0);
     const draftOnlyStats = await request(teacher, "GET", "assignments/course/course001");
     assert.equal(
+        // 找出測試作業，確認只有草稿時繳交人數仍為零。
         draftOnlyStats.result.assignments.find(row => row.id === draftAssignment.id).submittedCount,
         0
     );
@@ -298,6 +315,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     assert.equal(afterFailedSubmit.result.submissions.length, 0);
     const failedFormalStats = await request(teacher, "GET", "assignments/course/course001");
     assert.equal(
+        // 查找提交失敗的作業，確認失敗紀錄不計入繳交人數。
         failedFormalStats.result.assignments.find(row => row.id === draftAssignment.id).submittedCount,
         0
     );
@@ -322,6 +340,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     assert.equal(scenarioOne.result.submission.files[0].filename, "正式.zip");
     const oneStudentSubmittedStats = await request(teacher, "GET", "assignments/course/course001");
     assert.equal(
+        // 依作業識別碼查找統計，確認首位學生成功提交後計為一人。
         oneStudentSubmittedStats.result.assignments.find(row => row.id === draftAssignment.id).submittedCount,
         1
     );
@@ -332,6 +351,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     assert.equal(sameRequest.result.submission.submissionId, scenarioOne.result.submission.submissionId);
     const retryStats = await request(teacher, "GET", "assignments/course/course001");
     assert.equal(
+        // 查詢重試後的作業統計，確認同一請求不會重複計數。
         retryStats.result.assignments.find(row => row.id === draftAssignment.id).submittedCount,
         1
     );
@@ -393,6 +413,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     );
     assert.equal(studentHistory.result.submissions.length, 6);
     assert.equal(await db.collection("assignmentDrafts").countDocuments({
+        // 用範例學生識別碼限定查詢範圍，核對已提交的草稿筆數。
         assignmentId: draftAssignment.id, studentId: accounts.find(account => account.role === "student").id,
         status: "submitted"
     }), 4);
@@ -465,6 +486,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     assert.equal(teacherDraftSubmissions.result.submissions.length, 7);
     assert.deepEqual(teacherDraftSubmissions.result.notSubmitted, []);
     const firstStudentRosterRow = teacherDraftSubmissions.result.students.find(
+        // 比對範例學生與名單的識別碼，檢查該生累計繳交次數。
         row => row.id === accounts.find(account => account.role === "student").id
     );
     assert.equal(firstStudentRosterRow.submissionCount, 6);
@@ -472,6 +494,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     assert.equal(teacherDraftSubmissions.result.submissions[0].studentNumber, "20");
     assert.equal(teacherDraftSubmissions.result.submissions[0].text, "學號20正式說明");
     assert.equal(teacherDraftSubmissions.result.submissions[0].draftSnapshot.files[0].filename, "學號20草稿.zip");
+    // 按繳交識別碼找出第二種情境，核對清單保留的草稿文字。
     assert.equal(teacherDraftSubmissions.result.submissions.find(row =>
         row.submissionId === scenarioTwo.result.submission.submissionId
     ).draftSnapshot.text, "情境二草稿說明");
@@ -479,21 +502,26 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
         teacher,
         "GET",
         "assignments/" + draftAssignment.id + "/submissions/students/" +
+            // 以範例學生識別碼查詢個人歷程，檢查多次提交的排序。
             accounts.find(account => account.role === "student").id
     );
     assert.equal(draftAssignmentHistory.result.submissionCount, 6);
     assert.deepEqual(
+        // 取出各次繳交序號，比對是否由最新一次往回排列。
         draftAssignmentHistory.result.submissions.map(row => row.attemptNumber),
         [6, 5, 4, 3, 2, 1]
     );
     assert.equal(
+        // 依繳交識別碼定位歷史紀錄，核對當次保留的草稿快照。
         draftAssignmentHistory.result.submissions.find(row =>
             row.submissionId === scenarioTwo.result.submission.submissionId
         ).draftSnapshot.text,
         "情境二草稿說明"
     );
     assert.equal(
+        // 逐筆檢查教師看到的繳交紀錄，確保正式附件清單未混入草稿。
         teacherDraftSubmissions.result.submissions.every(row =>
+            // 逐一比對附件狀態，確認每個檔案都已正式提交。
             row.files.every(file => file.status === "submitted")),
         true
     );
@@ -510,10 +538,12 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
         404
     );
     assert.equal(
+        // 收集繳交識別碼並去重，與紀錄總數比較以找出重複項目。
         new Set(teacherDraftSubmissions.result.submissions.map(row => row.submissionId)).size,
         teacherDraftSubmissions.result.submissions.length
     );
     assert.equal(
+        // 排除空值並統計不同的草稿識別碼，確認各次提交的草稿關聯。
         new Set(teacherDraftSubmissions.result.submissions.map(row => row.draftId).filter(Boolean)).size,
         5
     );
@@ -537,13 +567,16 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     );
 
     const listing = await request(student, "GET", "assignments/course/course001");
+    // 依作業識別碼找出學生端紀錄，核對本人狀態與繳交人數。
     const studentRow = listing.result.assignments.find(row => row.id === assignment.id);
     assert.equal(studentRow.submitted, true);
     assert.equal(studentRow.submittedCount, 1);
+    // 查找多人多次繳交的作業，確認統計按人數計算。
     const multiSubmissionRow = listing.result.assignments.find(row => row.id === draftAssignment.id);
     assert.equal(multiSubmissionRow.submitted, true);
     assert.equal(multiSubmissionRow.submittedCount, 2);
     assert.equal(await db.collection("assignmentSubmissions").countDocuments({
+        // 用範例學生識別碼查詢指定作業，確認資料庫只有一筆繳交。
         assignmentId: assignment.id, studentId: accounts.find(account => account.role === "student").id
     }), 1);
 
@@ -554,6 +587,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
             requestId: "invalid-status",
             assignmentId: draftAssignment.id,
             courseId: draftAssignment.courseId,
+            // 將待提交紀錄設為範例學生所有，驗證統計會排除非正式狀態。
             studentId: accounts.find(account => account.role === "student").id,
             status: "pending",
             submittedAt: new Date()
@@ -583,6 +617,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
             requestId: "missing-submission-id",
             assignmentId: draftAssignment.id,
             courseId: draftAssignment.courseId,
+            // 選用範例學生建立缺少繳交識別碼的紀錄，測試統計過濾條件。
             studentId: accounts.find(account => account.role === "student").id,
             status: "submitted",
             submittedAt: new Date()
@@ -590,6 +625,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     ]);
     const statsAfterInvalidRecords = await request(teacher, "GET", "assignments/course/course001");
     assert.equal(
+        // 查找加入無效紀錄後的作業，確認繳交人數維持不變。
         statsAfterInvalidRecords.result.assignments.find(row => row.id === draftAssignment.id).submittedCount,
         2
     );
@@ -615,7 +651,9 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
         id: "legacy-combined",
         assignmentId: assignment.id,
         courseId: assignment.courseId,
+        // 找出範例學生識別碼，建立同時含草稿與正式內容的舊紀錄。
         studentId: accounts.find(account => account.role === "student").id,
+        // 讀取同一位範例學生的姓名，補齊舊版繳交格式。
         studentName: accounts.find(account => account.role === "student").name,
         status: "submitted",
         text: "舊版正式內容",
@@ -636,6 +674,7 @@ test("作業與繳交資料使用 MongoDB 並受課程權限限制", async t => 
     assert.equal(migratedFormal.draftText, undefined);
     const migratedSeparateDraft = await db.collection("assignmentDrafts").findOne({
         assignmentId: assignment.id,
+        // 用範例學生識別碼查找轉換後的獨立草稿，核對原始文字。
         studentId: accounts.find(account => account.role === "student").id,
         status: "draft"
     });

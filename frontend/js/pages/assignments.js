@@ -1,5 +1,6 @@
 "use strict";
 
+// 依截止時間和角色建立作業卡片，顯示全班進度或個人繳交狀態。
 function renderAssignmentCard(assignment, user) {
     const now = new Date();
     const overdue = new Date(assignment.dueAt) <= now;
@@ -51,6 +52,7 @@ function renderAssignmentCard(assignment, user) {
     return card;
 }
 
+// 依截止狀態篩選作業卡片，同步標示目前選取的篩選按鈕。
 function setAssignmentFilter(filter) {
     for (const button of document.querySelectorAll("[data-assignment-filter]")) {
         const selected = button.dataset.assignmentFilter === filter;
@@ -61,6 +63,7 @@ function setAssignmentFilter(filter) {
     }
 }
 
+// 核對登入者與課程，依角色設定發布入口並載入作業清單。
 async function initializeAssignmentPage() {
     const user = await loadProtectedUser();
     if (!user) return;
@@ -88,12 +91,14 @@ async function initializeAssignmentPage() {
     publish.href = "assignment-create.html?courseId=" + encodeURIComponent(courseId);
     publish.hidden = user.role !== "teacher";
     for (const button of document.querySelectorAll("[data-assignment-filter]")) {
+        // 點擊篩選按鈕時讀取其設定值，切換要顯示的作業。
         button.onclick = () => setAssignmentFilter(button.dataset.assignmentFilter);
     }
 
     try {
         const result = await getCourseAssignments(courseId);
         const assignments = result.assignments;
+        // 為各作業補上修課人數並建立卡片，一次替換清單內容。
         list.replaceChildren(...assignments.map(assignment => renderAssignmentCard({
             ...assignment,
             memberCount: result.memberCount

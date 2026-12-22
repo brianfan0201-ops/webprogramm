@@ -17,19 +17,23 @@ const SESSION_MS = 1 * 60 * 60 * 1000;
 const ABSOLUTE_MS = 8 * SESSION_MS;
 const cookieOptions = { path: "/api", httpOnly: true, sameSite: "strict" };
 
+// 以 SHA-256 雜湊權杖，產生資料庫用的登入憑證識別碼。
 function sessionId(token) {
     return createHash("sha256").update(token).digest("hex");
 }
 
+// 從 Cookie 讀取權杖並轉成識別碼，缺少時回傳空值。
 function currentSession(req) {
     const token = cookie.parse(req.headers.cookie || "")[COOKIE];
     return token ? sessionId(token) : null;
 }
 
+// 只挑出識別碼、姓名、信箱與角色，供公開回應使用。
 function publicUser({ id, name, email, role }) {
     return { id, name, email, role };
 }
 
+// 在公開資料補上建立日期，並依角色附上學號或教職員編號。
 function profile(user) {
     // 舊帳號沒有 createdAt，僅能從 MongoDB 的 ObjectId 推估建立日期。
     const createdAt = user.createdAt || user._id?.getTimestamp?.() || null;
@@ -39,20 +43,24 @@ function profile(user) {
     return result;
 }
 
+// 去除姓名前後空白後，確認長度介於 1 到 50 字元。
 function validName(name) {
     return typeof name === "string" && name.trim().length > 0 && name.trim().length <= 50;
 }
 
+// 檢查密碼長度是否為 8 到 128 字元，並排除全空白。
 function validPassword(password) {
     return typeof password === "string" && password.trim().length > 0 && password.length >= 8 && password.length <= 128;
 }
 
+// 建立 Express 應用程式，依序掛載安全設定、驗證與業務路由。
 function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limits } = {}) {
     const app = express();
     // 僅在入口代理會覆寫轉送標頭、且用戶無法直連時啟用。只信任最近一跳。
     if (trustProxy) app.set("trust proxy", 1);
     const users = db.collection("users");
     const sessions = db.collection("sessions");
+    // 透過 Helmet 設定安全標頭，限制樣式與字型的載入來源。
     app.use(helmet({
         contentSecurityPolicy: { directives: {
             styleSrc: ["'self'"], fontSrc: ["'self'"], upgradeInsecureRequests: null
@@ -61,7 +69,9 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
     }));
     // 本機 HTTP 不強制轉向 HTTPS，僅安全連線送出 HSTS。
     const hsts = helmet.strictTransportSecurity();
+    // 僅在安全連線套用 HSTS，其餘請求直接放行。
     app.use((req, res, next) => req.secure ? hsts(req, res, next) : next());
+    // 禁止快取 API 回應，啟用 HTTPS 限制時拒絕不安全的連線。
     app.use("/api", (req, res, next) => {
         res.set("Cache-Control", "no-store");
         if (requireHttps && !req.secure) {
@@ -70,6 +80,7 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
         next();
     });
     limitRequests(app, limits);
+    // 要求 POST 與 PATCH 使用 JSON，指定檔案上傳及空白繳交請求除外。
     app.use("/api", (req, res, next) => {
         const assignmentFileUpload = req.method === "POST" &&
             req.path.match(/^\/assignments\/[^/]+\/(?:attachments|submissions\/(?:files|drafts\/files|formal\/files))$/) &&
@@ -84,6 +95,7 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
         next();
     }, express.json({ limit: "32kb" }));
 
+    // 驗證註冊欄位並雜湊密碼，建立停用中的待審帳號。
     app.post("/api/auth/register", async (req, res) => {
         const { name, email, password, confirmPassword, role, staffNumber, studentNumber } = req.body || {};
         if (!validName(name)) {
@@ -132,6 +144,7 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
         res.status(201).json({ success: true, user: publicUser(user), reviewStatus: user.reviewStatus });
     });
 
+    // 產生隨機權杖，將雜湊值、密碼版本與有效期限存入資料庫。
     async function issueSession(userId, passwordVersion, session, temporaryUntil) {
         const token = randomBytes(32).toString("hex");
         const now = Date.now();
@@ -143,6 +156,7 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
         return { token, expiresAt, absoluteExpiresAt };
     }
 
+    // 取兩種期限中較早者，將剩餘時間與續期限制寫入回應標頭。
     function sessionTiming(res, { expiresAt, absoluteExpiresAt = expiresAt }) {
         const remaining = Math.max(0, Math.min(expiresAt, absoluteExpiresAt) - Date.now());
         res.set("X-Session-Remaining", String(remaining));
@@ -150,16 +164,19 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
         return remaining;
     }
 
+    // 依憑證剩餘時間設定 Cookie，並配合連線狀態啟用安全旗標。
     function sendSession(req, res, session) {
         const remaining = sessionTiming(res, session);
         const { token } = session;
         res.cookie(COOKIE, token, { ...cookieOptions, secure: req.secure, maxAge: Math.ceil(remaining / 1000) * 1000 });
     }
 
+    // 以 HTTP 401 回傳憑證失效原因，提示使用者重新登入。
     function rejectSession(res, reason = "expired") {
         return res.status(401).json({ success: false, reason, message: "登入已失效，請重新登入。" });
     }
 
+    // 檢查登入限制、密碼與帳號狀態，再依密碼類型核發憑證。
     app.post("/api/auth/login", async (req, res) => {
         const { email, password } = req.body || {};
         if (typeof email !== "string" || !email.trim() || email.length > 254 ||
@@ -208,6 +225,7 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
         res.json({ success: true, user: publicUser(user) });
     });
 
+    // 驗證憑證期限、帳號狀態與密碼版本，再將使用者資料附到請求。
     async function requireSession(req, res, next) {
         const id = currentSession(req);
         // TTL 索引不會立即清除到期文件，每次都要檢查到期時間。
@@ -234,7 +252,9 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
         next();
     }
 
+    // 驗證登入後，僅允許持有一般憑證的使用者存取受保護功能。
     function requireUser(req, res, next) {
+        // 若憑證僅供重設密碼就回傳 403，否則繼續處理請求。
         return requireSession(req, res, () => {
             if (req.accountSession.resetOnly) {
                 return res.status(403).json({ success: false, mustChangePassword: true, message: "請先設定新密碼。" });
@@ -243,12 +263,14 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
         });
     }
 
+    // 查詢登入狀態，依憑證權限回傳改密碼提示或個人資料與剩餘時間。
     app.get("/api/auth/me", requireSession, (req, res) => {
         if (req.accountSession.resetOnly) return res.json({ success: true, mustChangePassword: true });
         sessionTiming(res, req.accountSession);
         res.json({ success: true, user: req.user });
     });
 
+    // 在最終期限內延長有效憑證，並同步更新 Cookie。
     app.post("/api/auth/renew", requireUser, async (req, res) => {
         const now = new Date();
         // 舊版 Session 沒有發行時間，沿用原到期時間，重新登入後套用八小時上限。
@@ -263,6 +285,7 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
         res.json({ success: true, expiresAt });
     });
 
+    // 驗證新姓名，確認原姓名未被更動後更新並回傳個人資料。
     app.post("/api/auth/name", requireUser, async (req, res) => {
         const { name } = req.body || {};
         if (!validName(name)) {
@@ -277,6 +300,7 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
         res.json({ success: true, user: profile(user) });
     });
 
+    // 依憑證類型驗證密碼，更新密碼後撤銷舊憑證並重新登入。
     app.post("/api/auth/password", requireSession, async (req, res) => {
         const reset = req.accountSession.resetOnly;
         const { currentPassword, newPassword, confirmPassword } = req.body || {};
@@ -327,6 +351,7 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
         res.json({ success: true });
     });
 
+    // 刪除目前的登入憑證並清除瀏覽器 Cookie，完成登出。
     app.post("/api/auth/logout", async (req, res) => {
         const id = currentSession(req);
         if (id) await sessions.deleteOne({ _id: id });
@@ -334,17 +359,23 @@ function createApp(db, { trustProxy = false, requireHttps = trustProxy, ...limit
         res.json({ success: true });
     });
 
+    // 驗證一般使用者權限後，將課程請求交給課程路由。
     app.use("/api/courses", requireUser, createCourseRouter(db));
+    // 驗證一般使用者權限後，將作業與檔案請求交給作業路由。
     app.use("/api/assignments", requireUser, createAssignmentRouter(db));
+    // 驗證一般使用者權限後，將批改與成績請求交給評分路由。
     app.use("/api/grading", requireUser, createGradingRouter(db));
 
+    // 依錯誤狀態回報格式或大小問題，其餘 API 錯誤統一回傳 503。
     app.use("/api", (err, req, res, next) => {
         if (err.status === 400 || err.status === 413) {
             return res.status(err.status).json({ success: false, message: "請求資料格式錯誤或過大。" });
         }
         res.status(503).json({ success: false, message: "服務暫時無法使用，請稍後重試。" });
     });
+    // 將根路徑的請求重新導向登入頁。
     app.get("/", (req, res) => res.redirect("/login.html"));
+    // 從前端目錄提供符合請求路徑的靜態檔案。
     app.use(express.static(path.join(__dirname, "../frontend")));
     return app;
 }

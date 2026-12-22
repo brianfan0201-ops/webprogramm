@@ -1,5 +1,6 @@
 "use strict";
 
+// 驗證登入與教師身分，依網址中的課程設定返回連結及發布表單。
 async function initializeAssignmentCreatePage() {
     const user = await loadProtectedUser();
     if (!user) return;
@@ -24,6 +25,7 @@ async function initializeAssignmentCreatePage() {
     }
     let createdAssignment = null;
     const uploadedFiles = new Set();
+    // 先建立作業再逐一上傳附件，重試時跳過已建立的作業與已上傳檔案。
     form.onsubmit = async event => {
         event.preventDefault();
         if (!courseId) {

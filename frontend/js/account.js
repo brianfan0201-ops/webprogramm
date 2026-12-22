@@ -72,6 +72,7 @@ const error = dialog.querySelector("#account-error");
 const status = dialog.querySelector("#account-status");
 let saving = false;
 
+// 重設表單與提示，依指定表單切換帳號摘要、改名或改密碼畫面。
 function showPanel(form) {
     nameForm.reset();
     passwordForm.reset();
@@ -83,6 +84,7 @@ function showPanel(form) {
     dialog.scrollTop = 0;
 }
 
+// 將帳號資料填入摘要，依角色顯示對應編號並開啟視窗。
 export function openAccount(user) {
     showPanel();
     dialog.querySelector("#profile-name").textContent = user.name;
@@ -100,11 +102,13 @@ export function openAccount(user) {
     if (!dialog.open) dialog.showModal();
 }
 
+// 切到改名表單，填入並選取目前姓名以便修改。
 editName.addEventListener("click", () => {
     showPanel(nameForm);
     nameForm.elements.name.value = getCurrentUser().name;
     nameForm.elements.name.select();
 });
+// 切到改密碼表單，填入帳號信箱並聚焦目前密碼欄位。
 editPassword.addEventListener("click", () => {
     showPanel(passwordForm);
     dialog.querySelector("#account-username").value = getCurrentUser().email;
@@ -112,21 +116,27 @@ editPassword.addEventListener("click", () => {
 });
 
 for (const form of [nameForm, passwordForm]) {
+    // 取消編輯時回到帳號摘要，將焦點移回對應的編輯按鈕。
     form.querySelector('button[type="button"]').addEventListener("click", () => {
         showPanel();
         (form === nameForm ? editName : editPassword).focus();
     });
 }
+// 點擊關閉按鈕時呼叫對話框的關閉方法。
 closeButton.addEventListener("click", () => dialog.close());
+// 若資料仍在儲存就阻止取消事件關閉視窗。
 dialog.addEventListener("cancel", event => {
     if (saving) event.preventDefault();
 });
+// 視窗關閉後重設表單，讓下次開啟時顯示帳號摘要。
 dialog.addEventListener("close", () => showPanel());
+// 離開頁面時清空密碼表單並關閉帳號視窗。
 window.addEventListener("pagehide", () => {
     passwordForm.reset();
     dialog.close();
 });
 
+// 暫停表單操作並送出帳號修改，依回應更新資料或顯示錯誤。
 async function save(action, data) {
     saving = true;
     for (const control of dialog.querySelectorAll("input, button")) control.disabled = true;
@@ -151,6 +161,7 @@ async function save(action, data) {
     }
 }
 
+// 排除空白或未變更的姓名，確認新舊姓名後送出修改。
 nameForm.addEventListener("submit", event => {
     event.preventDefault();
     if (saving) return;
@@ -166,6 +177,7 @@ nameForm.addEventListener("submit", event => {
     }
 });
 
+// 檢查新密碼非空白、兩次相同且不同於舊密碼，確認後送出。
 passwordForm.addEventListener("submit", event => {
     event.preventDefault();
     if (saving) return;

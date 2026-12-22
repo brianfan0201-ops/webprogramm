@@ -35,10 +35,12 @@ const FILE_TYPES = {
     ".zip": "application/zip"
 };
 
+// 以指定狀態碼和訊息回傳統一格式的作業錯誤。
 function fail(res, status, message) {
     return res.status(status).json({ success: false, message });
 }
 
+// 解碼檔名並移除路徑，檢查長度、控制字元與允許的副檔名。
 function fileDetails(req) {
     let filename;
     try {
@@ -52,12 +54,15 @@ function fileDetails(req) {
     return contentType ? { filename, contentType } : null;
 }
 
+// 將檔案內容與相關資訊寫入 GridFS，完成後回傳檔案摘要。
 function uploadFile(bucket, body, details, metadata) {
+    // 以 Promise 包裝上傳串流，監聽失敗與完成事件後寫入內容。
     return new Promise((resolve, reject) => {
         const stream = bucket.openUploadStream(details.filename, {
             metadata: { ...metadata, contentType: details.contentType }
         });
         stream.once("error", reject);
+        // 上傳完成後取出檔案識別碼，連同檔名、格式與大小回傳。
         stream.once("finish", () => resolve({
             id: stream.id.toString(),
             filename: details.filename,
@@ -68,6 +73,7 @@ function uploadFile(bucket, body, details, metadata) {
     });
 }
 
+// 將學號切成數字與文字逐段比較，讓數字段依實際數值排序。
 function studentNumberComparator(left, right) {
     const a = String(left || "").trim().toUpperCase();
     const b = String(right || "").trim().toUpperCase();
@@ -97,6 +103,7 @@ function studentNumberComparator(left, right) {
     return a.localeCompare(b, "zh-Hant");
 }
 
+// 建立作業路由，分別管理教材附件、學生草稿與正式繳交資料。
 function createAssignmentRouter(db) {
     const router = express.Router();
     const courses = db.collection("courses");
@@ -109,12 +116,14 @@ function createAssignmentRouter(db) {
     const submissionFiles = new GridFSBucket(db, { bucketName: "submissionFiles" });
     const rawFile = express.raw({ type: "application/octet-stream", limit: MAX_FILE_SIZE });
 
+    // 依作業與學生查詢尚未提交的草稿，取最近更新的一筆。
     async function getActiveDraft(assignmentId, studentId) {
         return drafts.findOne({ assignmentId, studentId, status: "draft" }, {
             sort: { updatedAt: -1 }
         });
     }
 
+    // 沿用現有草稿，缺少時建立空稿，若同時建立則重查既有紀錄。
     async function ensureActiveDraft(assignment, course, user, now) {
         const existing = await getActiveDraft(assignment.id, user.id);
         if (existing) return existing;
@@ -141,6 +150,7 @@ function createAssignmentRouter(db) {
         }
     }
 
+    // 比對修課名單與學生帳號，取得可列入繳交統計的學生識別碼。
     async function getEligibleStudentIds(course) {
         const enrolledIds = [...new Set(Array.isArray(course.studentIds) ? course.studentIds : [])];
         if (!enrolledIds.length) return [];
@@ -150,9 +160,11 @@ function createAssignmentRouter(db) {
         }, {
             projection: { _id: 0, id: 1 }
         }).toArray();
+        // 取出查到的學生識別碼，透過集合排除重複值。
         return [...new Set(students.map(student => student.id))];
     }
 
+    // 依角色比對授課教師或修課名單，僅查詢有權存取的課程。
     async function getAccessibleCourse(courseId, user) {
         if (!courseId) return null;
         const allowed = user.role === "teacher"
@@ -161,6 +173,7 @@ function createAssignmentRouter(db) {
         return courses.findOne(allowed);
     }
 
+    // 先查作業再核對所屬課程權限，成功時一併回傳兩者。
     async function getAccessibleAssignment(id, user) {
         const assignment = await assignments.findOne({ id });
         if (!assignment) return { error: "找不到作業。" };
@@ -169,6 +182,7 @@ function createAssignmentRouter(db) {
         return { assignment, course };
     }
 
+    // 確認上傳內容為非空二進位資料，再檢查檔名與格式。
     async function requireUpload(req, res) {
         if (!Buffer.isBuffer(req.body) || !req.body.length) {
             fail(res, 400, "請選擇有效的檔案。");
@@ -182,6 +196,7 @@ function createAssignmentRouter(db) {
         return details;
     }
 
+    // 確認課程權限後列出作業，按作業統計已正式繳交的修課學生人數。
     router.get("/course/:courseId", async (req, res) => {
         const course = await getAccessibleCourse(req.params.courseId, req.user);
         if (!course) return fail(res, 404, "找不到這門課程，或你沒有查看權限。");
@@ -189,6 +204,7 @@ function createAssignmentRouter(db) {
             assignments.find({ courseId: course.id }).sort({ dueAt: 1, createdAt: -1 }).toArray(),
             getEligibleStudentIds(course)
         ]);
+        // 收集課程內的作業識別碼，限定繳交統計的範圍。
         const ids = rows.map(row => row.id);
         const counts = ids.length ? await submissions.aggregate([
             {
@@ -204,10 +220,12 @@ function createAssignmentRouter(db) {
             { $group: { _id: "$assignmentId", studentIds: { $addToSet: "$studentId" } } },
             { $project: { submittedCount: { $size: "$studentIds" }, studentIds: 1 } }
         ]).toArray() : [];
+        // 用作業識別碼索引統計結果，方便逐筆查詢繳交人數。
         const stats = new Map(counts.map(row => [row._id, row]));
         res.json({
             success: true,
             memberCount: eligibleStudentIds.length,
+            // 將繳交人數和登入學生是否已繳交的標記加入作業資料。
             assignments: rows.map(row => {
                 const count = stats.get(row.id);
                 return {
@@ -219,6 +237,7 @@ function createAssignmentRouter(db) {
         });
     });
 
+    // 驗證作業欄位、配分、期限及授課權限，再建立作業。
     router.post("/", async (req, res) => {
         if (req.user.role !== "teacher") return fail(res, 403, "只有教師可以發布作業。");
         const { courseId, title, description, dueAt } = req.body || {};
@@ -257,6 +276,7 @@ function createAssignmentRouter(db) {
         res.status(201).json({ success: true, assignment });
     });
 
+    // 核對教師權限與格式後上傳附件，更新作業失敗時移除檔案。
     router.post("/:id/attachments", rawFile, async (req, res) => {
         if (req.user.role !== "teacher") return fail(res, 403, "只有教師可以新增作業附件。");
         const details = await requireUpload(req, res);
@@ -280,6 +300,7 @@ function createAssignmentRouter(db) {
         res.status(201).json({ success: true, file });
     });
 
+    // 確認修課資格及期限後上傳檔案，將檔案掛到學生目前的草稿。
     router.post("/:id/submissions/drafts/files", rawFile, async (req, res) => {
         if (req.user.role !== "student") return fail(res, 403, "只有學生可以新增草稿檔案。");
         const details = await requireUpload(req, res);
@@ -310,11 +331,13 @@ function createAssignmentRouter(db) {
         res.status(201).json({ success: true, file: draftFile });
     });
 
+    // 改寫舊版上傳路徑，交由草稿檔案路由處理。
     router.post("/:id/submissions/files", rawFile, async (req, res, next) => {
         req.url = req.url.replace(/\/files$/, "/drafts/files");
         return router.handle(req, res, next);
     });
 
+    // 在截止前檢查學生權限與文字長度，建立或更新個人草稿。
     router.patch("/:id/submissions/drafts/text", async (req, res) => {
         if (req.user.role !== "student") return fail(res, 403, "只有學生可以儲存草稿。");
         const { assignment, course } = await getAccessibleAssignment(req.params.id, req.user);
@@ -336,6 +359,7 @@ function createAssignmentRouter(db) {
         res.json({ success: true, draftText: text });
     });
 
+    // 截止前驗證學生與檔案，將正式附件上傳並標為待提交。
     router.post("/:id/submissions/formal/files", rawFile, async (req, res) => {
         if (req.user.role !== "student") return fail(res, 403, "只有學生可以繳交作業。");
         const details = await requireUpload(req, res);
@@ -355,6 +379,7 @@ function createAssignmentRouter(db) {
         res.status(201).json({ success: true, file: { ...file, status: "pending", uploadedAt: now } });
     });
 
+    // 驗證權限、期限與字數後，依作業和學生暫存正式繳交說明。
     router.patch("/:id/submissions/formal/draft", async (req, res) => {
         if (req.user.role !== "student") return fail(res, 403, "只有學生可以儲存正式繳交內容。");
         const { assignment, course } = await getAccessibleAssignment(req.params.id, req.user);
@@ -386,6 +411,7 @@ function createAssignmentRouter(db) {
         res.json({ success: true, text });
     });
 
+    // 驗證期限與繳交內容，以請求識別碼避免重複提交並保留草稿快照。
     router.post("/:id/submissions", async (req, res) => {
         if (req.user.role !== "student") return fail(res, 403, "只有學生可以繳交作業。");
         const { assignment, course } = await getAccessibleAssignment(req.params.id, req.user);
@@ -409,6 +435,7 @@ function createAssignmentRouter(db) {
         const fileIds = Array.isArray(req.body?.fileIds) ? req.body.fileIds : [];
         if (text.length > 5000) return fail(res, 400, "文字內容最多 5000 字。");
         if (requestId.length > 100) return fail(res, 400, "提交識別碼無效。");
+        // 逐一驗證檔案識別碼格式，再用集合檢查是否重複。
         if (fileIds.some(id => typeof id !== "string" || !ObjectId.isValid(id)) ||
             new Set(fileIds).size !== fileIds.length) {
             return fail(res, 400, "正式繳交檔案資料無效，請重新選擇檔案。");
@@ -441,6 +468,7 @@ function createAssignmentRouter(db) {
         );
         let result;
         try {
+            // 在同一筆交易中重查期限與檔案歸屬，寫入繳交紀錄並清除暫存。
             result = await db.client.withSession(session => session.withTransaction(async () => {
                 const existing = await submissions.findOne({
                     assignmentId: assignment.id, studentId: req.user.id, requestId
@@ -452,6 +480,7 @@ function createAssignmentRouter(db) {
                     assignmentId: assignment.id, studentId: req.user.id, status: "draft"
                 }, { sort: { updatedAt: -1 }, session });
                 const submittedFiles = fileIds.length ? await submissionFiles.find({
+                    // 將識別碼轉為 ObjectId，查詢本次選取的待提交檔案。
                     _id: { $in: fileIds.map(id => new ObjectId(id)) },
                     "metadata.kind": "submission",
                     "metadata.status": "pending",
@@ -480,6 +509,7 @@ function createAssignmentRouter(db) {
                     studentId: req.user.id,
                     studentName: req.user.name,
                     text,
+                    // 取出檔案資訊並標記繳交時間，組成正式附件清單。
                     files: submittedFiles.map(file => ({
                         id: file._id.toString(),
                         filename: file.filename,
@@ -495,6 +525,7 @@ function createAssignmentRouter(db) {
                 await submissions.insertOne(submission, { session });
                 if (fileIds.length) {
                     await db.collection("submissionFiles.files").updateMany(
+                        // 轉換檔案識別碼，批次將本次附件標為已提交。
                         { _id: { $in: fileIds.map(id => new ObjectId(id)) } },
                         { $set: { "metadata.status": "submitted", "metadata.submissionId": submissionId } },
                         { session }
@@ -506,7 +537,9 @@ function createAssignmentRouter(db) {
                         { $set: { status: "submitted", submissionId, submittedAt: now, updatedAt: now } },
                         { session }
                     );
+                    // 收集草稿附件的識別碼，準備連結正式繳交紀錄。
                     const draftFileIds = draftFiles.map(file => file.id)
+                        // 排除無效值後轉成 ObjectId，供批次更新檔案關聯。
                         .filter(ObjectId.isValid).map(id => new ObjectId(id));
                     if (draftFileIds.length) {
                         await db.collection("submissionFiles.files").updateMany(
@@ -541,11 +574,13 @@ function createAssignmentRouter(db) {
         res.json({ success: true, submission: result.submission });
     });
 
+    // 移除網址末尾的 submit，轉交共用的正式繳交路由。
     router.post("/:id/submissions/submit", async (req, res, next) => {
         req.url = req.url.replace(/\/submit$/, "");
         return router.handle(req, res, next);
     });
 
+    // 核對學生身分和期限，刪除本人指定或最新的繳交並還原關聯草稿。
     async function deleteOwnSubmissionRecord(req, res, submissionId) {
         if (req.user.role !== "student") return fail(res, 403, "只有學生可以刪除自己的繳交紀錄。");
         const { assignment, course } = await getAccessibleAssignment(req.params.id, req.user);
@@ -561,9 +596,12 @@ function createAssignmentRouter(db) {
         if (!row) return fail(res, 404, "找不到自己的繳交紀錄。");
 
         const fileIds = (row.files || [])
+            // 取出正式附件識別碼，限定要清除的檔案範圍。
             .map(file => file.id)
             .filter(ObjectId.isValid)
+            // 將有效識別碼轉成 ObjectId，供刪除檔案與分塊資料。
             .map(id => new ObjectId(id));
+        // 將刪除繳交、清除正式附件與還原草稿放在同一筆交易中。
         await db.client.withSession(session => session.withTransaction(async () => {
             await submissions.deleteOne({ submissionId: row.submissionId }, { session });
             if (fileIds.length) {
@@ -586,8 +624,10 @@ function createAssignmentRouter(db) {
                     { session }
                 );
                 const draftFileIds = (row.draftSnapshot?.files || [])
+                    // 從繳交快照取出草稿檔案識別碼，保留原檔供後續編輯。
                     .map(file => file.id)
                     .filter(ObjectId.isValid)
+                    // 轉成 ObjectId，供批次解除草稿檔案與繳交紀錄的關聯。
                     .map(id => new ObjectId(id));
                 if (draftFileIds.length) {
                     await db.collection("submissionFiles.files").updateMany(
@@ -601,14 +641,17 @@ function createAssignmentRouter(db) {
         res.json({ success: true });
     }
 
+    // 讀取路徑中的繳交識別碼，交由共用流程刪除本人指定的紀錄。
     router.delete("/:id/submissions/:submissionId", async (req, res) => {
         return deleteOwnSubmissionRecord(req, res, req.params.submissionId);
     });
 
+    // 省略繳交識別碼，由共用流程刪除本人最近一次繳交。
     router.delete("/:id/submissions", async (req, res) => {
         return deleteOwnSubmissionRecord(req, res);
     });
 
+    // 截止前核對附件屬於本人的待提交檔案，再移除檔案與暫存清單項目。
     router.delete("/:id/submissions/formal/files/:fileId", async (req, res) => {
         if (req.user.role !== "student") return fail(res, 403, "只有學生可以刪除自己的正式繳交附件。");
         const { assignment, course } = await getAccessibleAssignment(req.params.id, req.user);
@@ -633,6 +676,7 @@ function createAssignmentRouter(db) {
         res.json({ success: true });
     });
 
+    // 截止前查找本人草稿中的附件，刪除檔案並更新草稿清單。
     router.delete("/:id/submissions/drafts/files/:fileId", async (req, res) => {
         if (req.user.role !== "student") return fail(res, 403, "只有學生可以刪除草稿檔案。");
         const { assignment, course } = await getAccessibleAssignment(req.params.id, req.user);
@@ -642,6 +686,7 @@ function createAssignmentRouter(db) {
         }
         if (!ObjectId.isValid(req.params.fileId)) return fail(res, 404, "找不到草稿檔案。");
         const draft = await getActiveDraft(assignment.id, req.user.id);
+        // 用路徑指定的識別碼比對草稿附件，避免刪除其他檔案。
         const file = (draft?.files || []).find(item => item.id === req.params.fileId);
         if (!file) return fail(res, 404, "找不到尚未繳交的草稿檔案。");
         await submissionFiles.delete(new ObjectId(file.id));
@@ -652,6 +697,7 @@ function createAssignmentRouter(db) {
         res.json({ success: true });
     });
 
+    // 依角色查詢繳交紀錄，教師另取得名單，學生另取得個人草稿與暫存。
     router.get("/:id/submissions", async (req, res) => {
         const { assignment, course } = await getAccessibleAssignment(req.params.id, req.user);
         if (!assignment || !course) {
@@ -668,13 +714,16 @@ function createAssignmentRouter(db) {
         };
         if (req.user.role === "student") filter.studentId = req.user.id;
         const rows = await submissions.find(filter).sort({ submittedAt: -1, _id: -1 }).toArray();
+        // 教師查詢全班，學生則從本人繳交紀錄取出不重複的學生識別碼。
         const memberIds = req.user.role === "teacher"
             ? eligibleStudentIds
             : [...new Set(rows.map(row => row.studentId))];
         const members = await users.find({ id: { $in: memberIds }, role: "student" }, {
             projection: { _id: 0, id: 1, name: 1, studentNumber: 1 }
         }).toArray();
+        // 依學生識別碼建立對照表，用於查找姓名與學號。
         const names = new Map(members.map(member => [member.id, member]));
+        // 補入目前姓名與學號，並為缺少的附件和草稿快照設定預設值。
         const submissionsView = rows.map(row => ({
             ...row,
             studentName: names.get(row.studentId)?.name || row.studentName,
@@ -683,6 +732,7 @@ function createAssignmentRouter(db) {
             draftSnapshot: row.draftSnapshot || null
         }));
         if (req.user.role === "teacher") {
+            // 先按學號排列繳交紀錄，學號相同時再比較姓名。
             submissionsView.sort((left, right) => {
                 const numberResult = studentNumberComparator(left.studentNumber, right.studentNumber);
                 if (numberResult !== 0) return numberResult;
@@ -696,6 +746,7 @@ function createAssignmentRouter(db) {
                 }
                 submissionsByStudent.set(submission.studentId, studentSubmissions);
             }
+            // 依學生統計去重後的繳交次數，並標示最近繳交時間與狀態。
             const students = members.map(student => {
                 const studentSubmissions = submissionsByStudent.get(student.id) || new Map();
                 return {
@@ -705,11 +756,13 @@ function createAssignmentRouter(db) {
                     submissionCount: studentSubmissions.size
                 };
             });
+            // 先按學號再按姓名排序，產生教師查看的學生名單。
             students.sort((left, right) => {
                 const numberResult = studentNumberComparator(left.studentNumber, right.studentNumber);
                 if (numberResult !== 0) return numberResult;
                 return String(left.name).localeCompare(String(right.name), "zh-Hant");
             });
+            // 篩出沒有正式繳交紀錄的學生，組成未繳名單。
             const notSubmitted = students.filter(student => !student.submitted);
             return res.json({ success: true, submissions: submissionsView, students, notSubmitted });
         }
@@ -731,6 +784,7 @@ function createAssignmentRouter(db) {
                 submissions: submissionsView,
                 draft: draft ? { ...draft, id: draft.draftId } : null,
                 formalDraft: formalDraft ? { text: formalDraft.text || "" } : null,
+                // 將待提交檔案轉成前端可用的附件摘要，保留上傳時間。
                 pendingFiles: pendingFiles.map(file => ({
                     id: file._id.toString(),
                     filename: file.filename,
@@ -744,6 +798,7 @@ function createAssignmentRouter(db) {
         res.json({ success: true, submissions: submissionsView });
     });
 
+    // 核對授課及修課關係，查詢指定學生的歷次繳交並標示次序。
     router.get("/:id/submissions/students/:studentId", async (req, res) => {
         if (req.user.role !== "teacher") {
             return fail(res, 403, "只有授課教師可以查看學生繳交內容。");
@@ -772,8 +827,10 @@ function createAssignmentRouter(db) {
             status: "submitted",
             submittedAt: { $type: "date" }
         }).sort({ submittedAt: -1, _id: -1 }).toArray();
+        // 以繳交識別碼建立對照表，合併重複的繳交紀錄。
         const uniqueRows = [...new Map(rows.map(row => [row.submissionId, row])).values()];
         const attemptNumbers = new Map(
+            // 反轉紀錄順序，從最早一次開始依序編號。
             [...uniqueRows].reverse().map((row, index) => [row.submissionId, index + 1])
         );
         res.json({
@@ -781,6 +838,7 @@ function createAssignmentRouter(db) {
             assignment: { id: assignment.id, title: assignment.title, courseId: course.id },
             student,
             submissionCount: uniqueRows.length,
+            // 將繳交次序、時間、正式內容與草稿快照整理成歷史紀錄。
             submissions: uniqueRows.map(row => ({
                 submissionId: row.submissionId,
                 attemptNumber: attemptNumbers.get(row.submissionId),
@@ -792,6 +850,7 @@ function createAssignmentRouter(db) {
         });
     });
 
+    // 檢查課程與檔案權限後以串流傳送，僅允許圖片和 PDF 線上預覽。
     router.get("/files/:fileId", async (req, res) => {
         if (!ObjectId.isValid(req.params.fileId)) return fail(res, 404, "找不到檔案。");
         const id = new ObjectId(req.params.fileId);
@@ -833,6 +892,7 @@ function createAssignmentRouter(db) {
                     status: "submitted"
                 })
                     : null;
+            // 逐一比對正式附件或草稿快照，確認繳交紀錄確實引用此檔案。
             const referencedBySubmission = linkedSubmission &&
                 (metadata.status === "submitted"
                     ? linkedSubmission.files
@@ -852,6 +912,7 @@ function createAssignmentRouter(db) {
         res.set("Content-Disposition", disposition + "; filename*=UTF-8''" + encodeURIComponent(file.filename));
         res.set("X-Content-Type-Options", "nosniff");
         const stream = (metadata.kind === "submission" ? submissionFiles : assignmentFiles).openDownloadStream(id);
+        // 串流失敗時若尚未送出標頭就回傳 404，否則中止傳輸。
         stream.on("error", error => {
             if (!res.headersSent) fail(res, 404, "找不到檔案。");
             else res.destroy(error);
@@ -859,12 +920,14 @@ function createAssignmentRouter(db) {
         stream.pipe(res);
     });
 
+    // 依識別碼查詢作業，確認課程存取權限後回傳詳情。
     router.get("/:id", async (req, res) => {
         const { assignment } = await getAccessibleAssignment(req.params.id, req.user);
         if (!assignment) return fail(res, 404, "找不到作業，或你沒有查看權限。");
         res.json({ success: true, assignment });
     });
 
+    // 攔截未匹配的作業路徑，統一回傳 404。
     router.use((req, res) => fail(res, 404, "找不到作業服務路徑。"));
 
     return router;

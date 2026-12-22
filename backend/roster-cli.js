@@ -4,6 +4,7 @@ const { connectDatabase, reportError } = require("./database");
 const { getPeriods } = require("./periods");
 
 const adminCommand = require("./admin-command");
+// 將各組名單參數接到目前環境的管理指令，逐行列出用法。
 const usage = [
     "courses",
     "list <課號>",
@@ -11,9 +12,11 @@ const usage = [
     "remove <課號> <學生ID> [--confirm]"
 ].map(args => adminCommand("roster") + " -- " + args).join("\n");
 
+// 先結算逾期梯次，再將指定學生移出修課名單並記錄原因。
 async function changeRoster(db, course, studentId, action) {
     // 先補結算已截止的梯次，避免事後釋出的名額改變該輪結果。
     await getPeriods(db);
+    // 在同一筆交易核對並移除修課學生，同步寫入名單異動紀錄。
     return db.client.withSession(session => session.withTransaction(async () => {
         const row = await db.collection("courses").findOneAndUpdate(
             { _id: course._id, studentIds: studentId },
@@ -27,6 +30,7 @@ async function changeRoster(db, course, studentId, action) {
     }));
 }
 
+// 解析指令查詢課程與名單，退選或移除須帶確認參數才寫入。
 async function main() {
     const args = process.argv.slice(2);
     const [action, input, studentId, flag] = args;
@@ -44,6 +48,7 @@ async function main() {
         if (action === "courses") {
             const rows = await courses.find({}, { projection: { number: 1, name: 1, studentIds: 1 } })
                 .sort({ number: 1 }).toArray();
+            // 從各課程取出課號與課名，按修課名單長度列出人數。
             console.table(rows.map(row => ({ 課號: row.number, 課名: row.name, 修課人數: row.studentIds.length })));
             return;
         }
@@ -75,6 +80,7 @@ async function main() {
     }
 }
 
+// 顯示名單操作錯誤並設定失敗代碼，其他例外由共用流程處理。
 main().catch(error => {
     if (!(error instanceof RangeError)) return reportError(error);
     console.error(error.message);

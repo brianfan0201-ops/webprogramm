@@ -5,6 +5,7 @@ const { connectDatabase, ensureIndexes, reportError } = require("./database");
 const { createApp } = require("./app");
 const { getPeriods } = require("./periods");
 
+// 驗證主機、連接埠和代理設定，依環境決定是否強制 HTTPS。
 function serverOptions(env) {
     const host = env.HOST?.trim() || "127.0.0.1";
     const port = env.PORT?.trim() || "3000";
@@ -19,17 +20,20 @@ function serverOptions(env) {
     };
 }
 
+// 連上資料庫並初始化索引與時段，再啟動伺服器和定期檢查。
 async function start({ host, port, ...options }) {
     const { client, db } = await connectDatabase();
     try {
         await ensureIndexes(db);
         await getPeriods(db);
+        // 監聽失敗就關閉資料庫，成功則啟動排程並顯示服務位址。
         const server = createApp(db, options).listen(port, host, async error => {
             if (error) {
                 await client.close();
                 return reportError(error);
             }
             let busy = false;
+            // 每十秒檢查一次時段，前次尚未完成就跳過本次。
             const timer = setInterval(async () => {
                 if (busy) return;
                 busy = true;
@@ -41,6 +45,7 @@ async function start({ host, port, ...options }) {
                     busy = false;
                 }
             }, 10000);
+            // 伺服器關閉時清除計時器，停止檢查時段。
             server.once("close", () => clearInterval(timer));
             const address = (isIP(host) === 6 ? "[" + host + "]" : host) + ":" + server.address().port;
             if (options.requireHttps) {
@@ -49,7 +54,9 @@ async function start({ host, port, ...options }) {
                 console.log("MiniClass 已連上 MongoDB，請開啟 http://" + address + "/login.html");
             }
         });
+        // 收到終止訊號後停止接收新請求，等待現有連線結束。
         function stop() {
+            // 伺服器關閉後再中斷 MongoDB 連線，讓處理中的請求能完成。
             server.close(() => client.close());
         }
         process.once("SIGINT", stop);

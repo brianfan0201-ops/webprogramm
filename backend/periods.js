@@ -5,10 +5,12 @@ const { randomInt, randomUUID } = require("node:crypto");
 const DAY = 86400000;
 const DEFAULT_CAPACITY = 30;
 
+// 讀取名額，未設定時取預設值與目前修課人數中的較大值。
 function capacityOf(course) {
     return course.capacity ?? Math.max(DEFAULT_CAPACITY, course.studentIds.length);
 }
 
+// 以臺北時間解析日期，再比對原字串排除格式錯誤或不存在的日期。
 function parseTime(value) {
     const local = value?.replace(" ", "T");
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) return null;
@@ -18,6 +20,7 @@ function parseTime(value) {
     return new Date(date.getTime() + 8 * 3600000).toISOString().slice(0, 16) === local ? date : null;
 }
 
+// 檢查起訖順序、截止時間及重複間隔，建立不重疊的排程。
 function schedule(start, end, repeat = "0", now = new Date()) {
     const startAt = parseTime(start);
     const endAt = parseTime(end);
@@ -32,6 +35,7 @@ function schedule(start, end, repeat = "0", now = new Date()) {
     return { startAt, endAt, repeatDays };
 }
 
+// 比對目前時間與起訖範圍，回傳開放狀態及梯次資訊。
 function statusOf(period, now = new Date()) {
     const { startAt = null, endAt = null, repeatDays = 0 } = period || {};
     const open = !!startAt && startAt <= now && (!endAt || now < endAt);
@@ -49,18 +53,22 @@ function draw(applicants, seats) {
     return pool.slice(0, seats);
 }
 
+// 依剩餘名額分發合格學生，寫入結果與正式名單後清空登記。
 async function settle(db, session, period, closedAt) {
     const courses = db.collection("courses");
     const rows = await courses.find({ "pendingIds.0": { $exists: true } }, { session }).toArray();
     if (!rows.length) return;
+    // 合併各課程的待分發名單並去重，供批次核對選課資格。
     const ids = [...new Set(rows.flatMap(course => course.pendingIds))];
     const eligible = new Set(await db.collection("users").distinct("id", {
         id: { $in: ids }, role: "student", disabled: { $ne: true }, reviewStatus: { $ne: "pending" }
     }, { session }));
     for (const course of rows) {
         const seats = Math.max(0, capacityOf(course) - course.studentIds.length);
+        // 比對合格帳號集合，排除已失去選課資格的登記者。
         const applicants = course.pendingIds.filter(id => eligible.has(id));
         const winners = new Set(draw(applicants, seats));
+        // 逐人記錄梯次、課程、是否抽籤與錄取結果。
         const results = applicants.map(studentId => ({
             studentId, roundId: period.roundId, courseId: course.id, name: course.name, number: course.number,
             closedAt, lottery: applicants.length > seats, won: winners.has(studentId)
@@ -73,12 +81,13 @@ async function settle(db, session, period, closedAt) {
     }
 }
 
-// 關閉、抽籤、寫入名單及公布結果同時提交。同一輪即使多台後端都排程，也只結算一次。
+// 依指令與目前時間調整開課或選課時段，必要時結算上一梯次。
 async function changePeriod(db, kind, action, range, clock = () => new Date()) {
     if (!["create", "select"].includes(kind) || !["open", "close", "schedule", "advance"].includes(action)) {
         throw new RangeError("無效的時段或操作。");
     }
     const periods = db.collection("periods");
+    // 在同一筆交易更新時段與分發結果，避免多台伺服器重複結算。
     return db.client.withSession(session => session.withTransaction(async () => {
         const previous = await periods.findOne({ _id: kind }, { session });
         const now = clock();
@@ -110,12 +119,13 @@ async function changePeriod(db, kind, action, range, clock = () => new Date()) {
     }));
 }
 
-// 排程器、伺服器啟動及讀取頁面時都可補跑逾期的時段。
+// 讀取開課與選課時段，依目前時間推進已截止的梯次。
 async function getPeriods(db, clock = () => new Date()) {
     const rows = await db.collection("periods").find({ _id: { $in: ["create", "select"] } }).toArray();
     const now = clock();
     const state = {};
     for (const kind of ["create", "select"]) {
+        // 依時段類型找出對應紀錄，供檢查截止時間。
         const row = rows.find(p => p._id === kind);
         state[kind] = row?.endAt && row.endAt <= now
             ? await changePeriod(db, kind, "advance", null, clock)
@@ -124,9 +134,10 @@ async function getPeriods(db, clock = () => new Date()) {
     return state;
 }
 
-// 登記和關閉都寫入同一份時段文件，讓截止前後的並行操作依序完成。
+// 先補處理逾期時段，再透過同一份時段文件協調開放期間的操作與關閉順序。
 async function duringPeriod(db, kind, operation) {
     await getPeriods(db);
+    // 在交易中更新開放時段的版本號，成功後才執行指定操作。
     return db.client.withSession(session => session.withTransaction(async () => {
         const now = new Date();
         const period = await db.collection("periods").findOneAndUpdate({
