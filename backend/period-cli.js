@@ -8,17 +8,29 @@ const adminCommand = require("./admin-command");
 function display(label, period) {
     // 將日期轉為臺北時區的 24 小時制字串。
     const format = date => date.toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
-    const state = period.open ? "開放中" : period.startAt ? "尚未開始" : "關閉";
-    const range = period.startAt ? format(period.startAt) + " 至 " + (period.endAt ? format(period.endAt) : "手動關閉") : "";
+    let state = "關閉";
+    if (period.open) state = "開放中";
+    else if (period.startAt) state = "尚未開始";
+
+    let range = "";
+    if (period.startAt) {
+        const end = period.endAt ? format(period.endAt) : "手動關閉";
+        range = format(period.startAt) + " 至 " + end;
+    }
     console.log(label, state, range, period.repeatDays ? "每 " + period.repeatDays + " 天重複" : "");
 }
 
 // 解析管理指令並視需要調整時段，最後列出開課與選課狀態。
 async function main() {
     const [kind = "status", action, ...args] = process.argv.slice(2);
-    if (kind === "status" ? action !== undefined :
-        !["create", "select"].includes(kind) || !["open", "close", "schedule"].includes(action) ||
-        (action === "schedule" ? ![2, 3].includes(args.length) : args.length !== 0)) {
+    let valid = false;
+    if (kind === "status") {
+        valid = action === undefined;
+    } else if (kind === "create" || kind === "select") {
+        if (action === "schedule") valid = args.length === 2 || args.length === 3;
+        if (action === "open" || action === "close") valid = args.length === 0;
+    }
+    if (!valid) {
         throw new RangeError('用法：' + adminCommand("period") + ' -- status 或 <create|select> <open|close|schedule "開始" "結束" [間隔天數]>');
     }
     const range = action === "schedule" ? schedule(...args) : undefined;

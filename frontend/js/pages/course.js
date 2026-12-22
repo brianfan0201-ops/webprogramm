@@ -34,9 +34,10 @@ function courseAssignmentCard(assignment, user, memberCount) {
     if (user.role === "teacher") {
         status.textContent = "繳交人數：" + assignment.submittedCount + " / " + memberCount + " 人";
     } else {
-        status.textContent = "繳交狀態：" + (assignment.submitted
-            ? "已繳交"
-            : new Date(assignment.dueAt) <= new Date() ? "已截止" : "未繳交");
+        let state = "未繳交";
+        if (assignment.submitted) state = "已繳交";
+        else if (new Date(assignment.dueAt) <= new Date()) state = "已截止";
+        status.textContent = "繳交狀態：" + state;
     }
 
     const link = document.createElement("a");
@@ -298,7 +299,7 @@ window.addEventListener("pagehide", hideProtectedPage);
 // 收到個人資料變更通知時，以目前教師姓名更新授課欄位。
 window.addEventListener("profilechange", () => {
     const user = getCurrentUser();
-    if (user?.role === "teacher") document.getElementById("course-teacher").textContent = user.name;
+    if (user && user.role === "teacher") document.getElementById("course-teacher").textContent = user.name;
 });
 // 返回頁面時若已登入且未操作管理面板，就重新載入課程。
 document.addEventListener("visibilitychange", function () {

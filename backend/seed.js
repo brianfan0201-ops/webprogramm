@@ -30,13 +30,18 @@ async function seedCourses(db) {
         if (!account) throw new Error("MISSING_DEMO_USERS");
     }
     // 將各課程轉為批次寫入指令，只在新增時設定名額與待分發名單。
-    const result = await db.collection("courses").bulkWrite(sampleCourses.map(course => ({
-        updateOne: {
-            filter: { id: course.id, teacherId: course.teacherId },
-            update: { $setOnInsert: { ...course, capacity: DEFAULT_CAPACITY, pendingIds: [] } },
-            upsert: true
-        }
-    })));
+    const operations = [];
+    for (const course of sampleCourses) {
+        const newCourse = { ...course, capacity: DEFAULT_CAPACITY, pendingIds: [] };
+        operations.push({
+            updateOne: {
+                filter: { id: course.id, teacherId: course.teacherId },
+                update: { $setOnInsert: newCourse },
+                upsert: true
+            }
+        });
+    }
+    const result = await db.collection("courses").bulkWrite(operations);
     return result.upsertedCount;
 }
 

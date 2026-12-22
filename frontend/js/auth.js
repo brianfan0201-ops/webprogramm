@@ -8,8 +8,9 @@ let sessionWarning;
 let nextWarning = 0;
 let checkingSession = false;
 let leaving = false;
-const authChanges = typeof BroadcastChannel === "function" ? new BroadcastChannel("miniclass-auth") : null;
-if (authChanges) {
+let authChanges = null;
+if (typeof BroadcastChannel === "function") {
+    authChanges = new BroadcastChannel("miniclass-auth");
     // 接收其他分頁的帳號通知，依事件重查期限、更新姓名或重載頁面。
     authChanges.onmessage = async event => {
         if (event.data === "renewed") {
@@ -21,9 +22,24 @@ if (authChanges) {
         if (!currentUser) return;
         const result = await authRequest("me");
         if (!result.success || !currentUser) return;
-        if (result.user?.id !== currentUser.id) return window.location.reload();
+        if (!result.user || result.user.id !== currentUser.id) return window.location.reload();
         updateProfile(result.user);
     };
+}
+
+// 沒有支援跨分頁通知的瀏覽器仍可正常登入。
+function notifyAuthChange(eventName) {
+    if (authChanges) authChanges.postMessage(eventName);
+}
+
+// 將表單欄位整理成 API 接收的物件，停用的欄位不會送出。
+function readFormFields(form) {
+    const data = new FormData(form);
+    const fields = {};
+    for (const [name, value] of data) {
+        fields[name] = value;
+    }
+    return fields;
 }
 
 // 依有無資料選擇 GET 或 POST，解析帳號回應並更新登入期限。
@@ -37,7 +53,8 @@ async function authRequest(action, data) {
     try {
         // 以操作名稱組成驗證 API 路徑，送出不使用快取的請求。
         const response = await fetch("/api/auth/" + action, options);
-        if (!response.headers.get("content-type")?.includes("application/json")) {
+        const contentType = response.headers.get("content-type");
+        if (!contentType || !contentType.includes("application/json")) {
             throw new Error();
         }
         const result = await response.json();
@@ -55,10 +72,10 @@ async function authRequest(action, data) {
             sessionFinal = response.headers.get("X-Session-Final") === "true";
             sessionDeadline = Date.now() + Number(response.headers.get("X-Session-Remaining"));
             if (sessionDeadline - Date.now() > 5 * 60000) {
-                sessionWarning?.close();
+                if (sessionWarning) sessionWarning.close();
                 nextWarning = 0;
             }
-            if (action === "renew" || action === "password") authChanges?.postMessage("renewed");
+            if (action === "renew" || action === "password") notifyAuthChange("renewed");
         }
         if (response.ok && result.success) return result;
         return { success: false, message: result.message || "帳號服務暫時無法使用。" };
@@ -75,7 +92,7 @@ function register(data) {
 // 以信箱與密碼登入，成功後通知其他分頁同步狀態。
 async function login(email, password) {
     const result = await authRequest("login", { email, password });
-    if (result.success) authChanges?.postMessage("login");
+    if (result.success) notifyAuthChange("login");
     return result;
 }
 
@@ -96,7 +113,9 @@ function endSession(reason) {
         leaving = true;
         currentUser = null;
         hideProtectedPage();
-        window.location.replace("login.html" + (reason ? "?reason=" + encodeURIComponent(reason) : ""));
+        let url = "login.html";
+        if (reason) url += "?reason=" + encodeURIComponent(reason);
+        window.location.replace(url);
     }
     return { success: false, message: "請重新登入。" };
 }
@@ -104,7 +123,8 @@ function endSession(reason) {
 // 呼叫個人資料 API 驗證登入，暫存成功結果或導回登入頁。
 async function loadProtectedUser() {
     const result = await authRequest("me");
-    currentUser = result.success ? result.user : null;
+    currentUser = null;
+    if (result.success) currentUser = result.user;
     if (!currentUser) endSession(result.reason);
     return requireLogin();
 }
@@ -162,7 +182,7 @@ function updateSessionWarning() {
     const remaining = sessionDeadline - Date.now();
     if (remaining <= 0) return checkSession();
     if (remaining > 5 * 60000 || Date.now() < nextWarning) return;
-    sessionWarning ??= createSessionWarning();
+    if (!sessionWarning) sessionWarning = createSessionWarning();
     const seconds = Math.ceil(remaining / 1000);
     sessionWarning.querySelector("#session-clock").textContent =
         Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
@@ -185,7 +205,7 @@ async function logout() {
         return;
     }
     currentUser = null;
-    authChanges?.postMessage("logout");
+    notifyAuthChange("logout");
     requireLogin();
 }
 
@@ -255,6 +275,6 @@ function updateProfile(user) {
 
 // 離頁前關閉到期提醒並隱藏受保護內容，返回後等待重新驗證。
 function hideProtectedPage() {
-    sessionWarning?.close();
+    if (sessionWarning) sessionWarning.close();
     document.body.hidden = true;
 }

@@ -18,7 +18,8 @@ async function courseRequest(path = "", method = "GET", data) {
     }
     if (response.status === 429) throw new Error(result.message + "請於 " + result.retryAfter + " 秒後再試。");
     if (response.status === 401 || result.mustChangePassword) {
-        endSession(result.mustChangePassword ? "reset_required" : result.reason);
+        if (result.mustChangePassword) endSession("reset_required");
+        else endSession(result.reason);
         throw new Error("請重新登入。");
     }
     if (!response.ok || !result.success) {
@@ -39,12 +40,14 @@ function getCourse(id) {
 
 // 查詢指定課程的成員路徑，從回應取出正式修課名單。
 async function getCourseMembers(id) {
-    return (await courseRequest("/" + encodeURIComponent(id) + "/members")).members;
+    const result = await courseRequest("/" + encodeURIComponent(id) + "/members");
+    return result.members;
 }
 
 // 以 POST 送出課名、說明與名額，取得新建立的課程。
 async function createCourse(name, description, capacity) {
-    return (await courseRequest("", "POST", { name, description, capacity })).course;
+    const result = await courseRequest("", "POST", { name, description, capacity });
+    return result.course;
 }
 
 // 將課程識別碼或代碼連同當前梯次送出，登記待分發課程。
@@ -59,7 +62,8 @@ function cancelRegistration(id, roundId) {
 
 // 用 PATCH 送出修改欄位，取回更新後的課程。
 async function updateCourse(id, name, description, capacity) {
-    return (await courseRequest("/" + encodeURIComponent(id), "PATCH", { name, description, capacity })).course;
+    const result = await courseRequest("/" + encodeURIComponent(id), "PATCH", { name, description, capacity });
+    return result.course;
 }
 
 // 將課程識別碼編入網址，送出 DELETE 並等待刪除完成。

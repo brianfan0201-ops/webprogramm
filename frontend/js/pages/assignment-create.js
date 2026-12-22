@@ -56,9 +56,11 @@ async function initializeAssignmentCreatePage() {
             window.location.href = "assignment.html?courseId=" + encodeURIComponent(courseId) +
                 "#assignment-" + encodeURIComponent(createdAssignment.id);
         } catch (submitError) {
-            error.textContent = createdAssignment
-                ? "作業已建立，但附件上傳未完成：" + submitError.message + "。請重新送出以重試。"
-                : submitError.message;
+            if (createdAssignment) {
+                error.textContent = "作業已建立，但附件上傳未完成：" + submitError.message + "。請重新送出以重試。";
+            } else {
+                error.textContent = submitError.message;
+            }
             submitButton.disabled = false;
         }
     };

@@ -130,19 +130,24 @@ async function ensureIndexes(db) {
         submissionId: { $exists: false }
     }).toArray();
     for (const row of legacyRows) {
-        const files = row.files || [];
-        // 依草稿狀態篩出附件，供建立獨立的草稿紀錄。
-        const draftFiles = files.filter(file => file.status === "draft");
-        const formalFiles = files
-            // 排除草稿附件，保留正式繳交的檔案。
-            .filter(file => file.status !== "draft")
-            // 複製原有檔案資料，將狀態統一設為已提交。
-            .map(file => ({ ...file, status: "submitted" }));
-        const hasFormalSubmission = row.status === "submitted" ||
-            !!row.submittedAt || !!row.text || formalFiles.length > 0;
-        const draftText = row.draftText || (!hasFormalSubmission ? row.text : "") || "";
-        const hasDraft = !!draftText || draftFiles.length > 0;
+        // 舊資料把草稿與正式附件放在一起，依狀態分開存放。
         const draftId = "draft-legacy-" + row._id.toString();
+        const draftFiles = [];
+        const formalFiles = [];
+        if (row.files) {
+            for (const file of row.files) {
+                if (file.status === "draft") {
+                    draftFiles.push({ ...file, status: "draft", draftId });
+                } else {
+                    formalFiles.push({ ...file, status: "submitted" });
+                }
+            }
+        }
+        const hasFormalSubmission = row.status === "submitted" ||
+            Boolean(row.submittedAt) || Boolean(row.text) || formalFiles.length > 0;
+        let draftText = row.draftText || "";
+        if (!draftText && !hasFormalSubmission && row.text) draftText = row.text;
+        const hasDraft = Boolean(draftText) || draftFiles.length > 0;
 
         if (hasDraft) {
             const draft = {
@@ -153,8 +158,7 @@ async function ensureIndexes(db) {
                 studentName: row.studentName,
                 status: "draft",
                 text: draftText,
-                // 為每個草稿附件補上草稿識別碼，保留原有檔案資料。
-                files: draftFiles.map(file => ({ ...file, status: "draft", draftId })),
+                files: draftFiles,
                 createdAt: row.createdAt || row.updatedAt || new Date(),
                 updatedAt: row.updatedAt || new Date()
             };
@@ -187,9 +191,10 @@ async function ensureIndexes(db) {
         );
         if (draftFiles.length) {
             // 收集舊版草稿附件識別碼，準備更新檔案所屬草稿。
-            const draftFileIds = draftFiles.map(file => file.id)
-                // 過濾無效識別碼，再轉成 ObjectId 以批次比對檔案。
-                .filter(ObjectId.isValid).map(id => new ObjectId(id));
+            const draftFileIds = [];
+            for (const file of draftFiles) {
+                if (ObjectId.isValid(file.id)) draftFileIds.push(new ObjectId(file.id));
+            }
             if (draftFileIds.length) {
                 await db.collection("submissionFiles.files").updateMany(
                     { _id: { $in: draftFileIds } },

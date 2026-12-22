@@ -16,7 +16,8 @@ async function assignmentResponse(response) {
         throw new Error("作業 API 回傳的 JSON 格式無效（HTTP " + response.status + "）。請檢查伺服器錯誤紀錄。");
     }
     if (response.status === 401 || result.mustChangePassword) {
-        endSession(result.mustChangePassword ? "reset_required" : result.reason);
+        if (result.mustChangePassword) endSession("reset_required");
+        else endSession(result.reason);
         throw new Error("請重新登入。");
     }
     if (!response.ok || !result.success) {
@@ -73,32 +74,38 @@ async function getCourseAssignments(courseId) {
 
 // 將作業識別碼編入路徑，從回應取出單份作業詳情。
 async function getAssignment(id) {
-    return (await assignmentRequest("/" + encodeURIComponent(id))).assignment;
+    const result = await assignmentRequest("/" + encodeURIComponent(id));
+    return result.assignment;
 }
 
 // 以 POST 送出作業欄位，取回新發布的作業。
 async function createAssignment(data) {
-    return (await assignmentRequest("/", "POST", data)).assignment;
+    const result = await assignmentRequest("/", "POST", data);
+    return result.assignment;
 }
 
 // 將教師檔案傳至指定作業的附件路徑，取得附件資訊。
 async function uploadAssignmentAttachment(id, file) {
-    return (await assignmentFileRequest("/" + encodeURIComponent(id) + "/attachments", file)).file;
+    const result = await assignmentFileRequest("/" + encodeURIComponent(id) + "/attachments", file);
+    return result.file;
 }
 
 // 向指定作業送出繳交內容，取回正式繳交紀錄。
 async function submitAssignment(id, data) {
-    return (await assignmentRequest("/" + encodeURIComponent(id) + "/submissions", "POST", data)).submission;
+    const result = await assignmentRequest("/" + encodeURIComponent(id) + "/submissions", "POST", data);
+    return result.submission;
 }
 
 // 將檔案傳至學生草稿路徑，取回草稿附件資訊。
 async function uploadSubmissionFile(id, file) {
-    return (await assignmentFileRequest("/" + encodeURIComponent(id) + "/submissions/drafts/files", file)).file;
+    const result = await assignmentFileRequest("/" + encodeURIComponent(id) + "/submissions/drafts/files", file);
+    return result.file;
 }
 
 // 上傳正式附件並取得待提交檔案資訊，供後續繳交使用。
 async function uploadFormalSubmissionFile(id, file) {
-    return (await assignmentFileRequest("/" + encodeURIComponent(id) + "/submissions/formal/files", file)).file;
+    const result = await assignmentFileRequest("/" + encodeURIComponent(id) + "/submissions/formal/files", file);
+    return result.file;
 }
 
 // 以 PATCH 暫存正式繳交說明，與一般草稿文字分開保存。
@@ -108,7 +115,8 @@ async function saveFormalSubmissionDraft(id, text) {
 
 // 用 PATCH 更新草稿文字，取回伺服器儲存的內容。
 async function saveSubmissionDraft(id, text) {
-    return (await assignmentRequest("/" + encodeURIComponent(id) + "/submissions/drafts/text", "PATCH", { text })).draftText;
+    const result = await assignmentRequest("/" + encodeURIComponent(id) + "/submissions/drafts/text", "PATCH", { text });
+    return result.draftText;
 }
 
 // 依作業與檔案識別碼送出 DELETE，移除指定草稿附件。
@@ -123,7 +131,8 @@ async function deletePendingSubmissionFile(id, fileId) {
 
 // 透過提交路徑送出內容，取回包含現有草稿快照的繳交紀錄。
 async function submitAssignmentDrafts(id, data = {}) {
-    return (await assignmentRequest("/" + encodeURIComponent(id) + "/submissions/submit", "POST", data)).submission;
+    const result = await assignmentRequest("/" + encodeURIComponent(id) + "/submissions/submit", "POST", data);
+    return result.submission;
 }
 
 // 指定作業與繳交識別碼，刪除本人的單次繳交紀錄。
@@ -152,5 +161,7 @@ function assignmentFileUrl(file) {
 function assignmentFilePreviewUrl(file) {
     const type = file.contentType || "";
     const canPreview = type === "application/pdf" || type.startsWith("image/");
-    return assignmentFileUrl(file) + (canPreview ? "?preview=1" : "");
+    const url = assignmentFileUrl(file);
+    if (canPreview) return url + "?preview=1";
+    return url;
 }

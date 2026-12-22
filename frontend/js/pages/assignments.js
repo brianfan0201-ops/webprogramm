@@ -1,7 +1,7 @@
 "use strict";
 
 // 依截止時間和角色建立作業卡片，顯示全班進度或個人繳交狀態。
-function renderAssignmentCard(assignment, user) {
+function renderAssignmentCard(assignment, user, memberCount) {
     const now = new Date();
     const overdue = new Date(assignment.dueAt) <= now;
     const card = document.createElement("article");
@@ -24,7 +24,7 @@ function renderAssignmentCard(assignment, user) {
     submissionStatus.className = "assignment-submission-status";
     if (user.role === "teacher") {
         const submittedCount = assignment.submittedCount || 0;
-        const pendingCount = Math.max(0, assignment.memberCount - submittedCount);
+        const pendingCount = Math.max(0, memberCount - submittedCount);
         submissionStatus.classList.add("is-progress");
         submissionStatus.textContent = "已繳交 " + submittedCount + " 人 · 未繳交 " + pendingCount + " 人";
     } else {
@@ -99,10 +99,11 @@ async function initializeAssignmentPage() {
         const result = await getCourseAssignments(courseId);
         const assignments = result.assignments;
         // 為各作業補上修課人數並建立卡片，一次替換清單內容。
-        list.replaceChildren(...assignments.map(assignment => renderAssignmentCard({
-            ...assignment,
-            memberCount: result.memberCount
-        }, user)));
+        const cards = document.createDocumentFragment();
+        for (const assignment of assignments) {
+            cards.append(renderAssignmentCard(assignment, user, result.memberCount));
+        }
+        list.replaceChildren(cards);
         empty.hidden = assignments.length > 0;
         document.getElementById("summary-assignment-count").textContent = String(assignments.length);
         setAssignmentFilter("all");

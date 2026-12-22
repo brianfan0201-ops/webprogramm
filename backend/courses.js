@@ -26,15 +26,19 @@ function myCourses(user) {
 
 // 驗證課名、描述與名額，局部更新時略過未提供的欄位。
 function courseFields(body, partial = false) {
+    if (!body) return null;
     const fields = {};
-    for (const [key, limit] of [["name", 100], ["description", 1000]]) {
-        const value = body?.[key];
+    const limits = { name: 100, description: 1000 };
+    for (const key of Object.keys(limits)) {
+        const limit = limits[key];
+        const value = body[key];
         if (partial && value === undefined) continue;
         if (typeof value !== "string" || !value.trim() || value.length > limit) return null;
         fields[key] = value.trim();
     }
-    if (!partial || body?.capacity !== undefined) {
-        const capacity = body?.capacity === undefined ? DEFAULT_CAPACITY : body.capacity;
+    if (!partial || body.capacity !== undefined) {
+        let capacity = body.capacity;
+        if (capacity === undefined) capacity = DEFAULT_CAPACITY;
         if (!Number.isInteger(capacity) || capacity < 1 || capacity > 10000) return null;
         fields.capacity = capacity;
     }
@@ -46,7 +50,8 @@ function courseView(course, teacherName, showCode) {
     const { id, number, name, description, teacherId, studentIds } = course;
     const view = { id, number, name, description, teacherId, teacherName, memberCount: studentIds.length };
     view.capacity = capacityOf(course);
-    view.pendingCount = course.pendingIds?.length || 0;
+    view.pendingCount = 0;
+    if (course.pendingIds && course.pendingIds.length) view.pendingCount = course.pendingIds.length;
     if (showCode) view.code = course.code;
     return view;
 }
@@ -67,14 +72,21 @@ function createCourseRouter(db) {
             return rows.map(row => courseView(row, user.name, true));
         }
         // 收集課程的教師識別碼並去重，供批次查詢使用。
-        const ids = [...new Set(rows.map(row => row.teacherId))];
+        const teacherIds = new Set();
+        for (const row of rows) teacherIds.add(row.teacherId);
+        const ids = Array.from(teacherIds);
         const teachers = await users.find({ id: { $in: ids }, role: "teacher" }, {
             projection: { _id: 0, id: 1, name: 1 }
         }).toArray();
         // 以教師識別碼建立姓名對照表，供課程清單查找。
-        const names = new Map(teachers.map(teacher => [teacher.id, teacher.name]));
-        // 查表補上授課教師姓名，並隱藏學生端的加入代碼。
-        return rows.map(row => courseView(row, names.get(row.teacherId) || "未知教師", false));
+        const names = new Map();
+        for (const teacher of teachers) names.set(teacher.id, teacher.name);
+        const list = [];
+        for (const row of rows) {
+            const name = names.get(row.teacherId) || "未知教師";
+            list.push(courseView(row, name, false));
+        }
+        return list;
     }
 
     // 依角色回傳課程與時段，學生另取得選課目錄、分發結果和異動紀錄。
@@ -89,7 +101,7 @@ function createCourseRouter(db) {
         const catalog = [];
         for (const [i, row] of rows.entries()) {
             if (row.studentIds.includes(req.user.id)) enrolled.push(all[i]);
-            else catalog.push({ ...all[i], pending: !!row.pendingIds?.includes(req.user.id) });
+            else catalog.push({ ...all[i], pending: Boolean(row.pendingIds && row.pendingIds.includes(req.user.id)) });
         }
         const results = await db.collection("enrollmentResults").find({ studentId: req.user.id }, {
             projection: { _id: 0, studentId: 0 }
@@ -149,7 +161,9 @@ function createCourseRouter(db) {
             if (!eligible) return { status: 403, message: "目前沒有選課資格。" };
             const course = await courses.findOne(filter, { session });
             if (!course) return { status: 404, message: "找不到這門課程，請確認課程代碼。" };
-            if (course.studentIds.includes(req.user.id) || course.pendingIds?.includes(req.user.id)) {
+            const enrolled = course.studentIds.includes(req.user.id);
+            const pending = course.pendingIds && course.pendingIds.includes(req.user.id);
+            if (enrolled || pending) {
                 return { status: 409, message: "你已修讀或登記這門課程。" };
             }
             if (course.studentIds.length >= capacityOf(course)) return { status: 409, message: "本課程已無剩餘名額。" };
@@ -201,7 +215,7 @@ function createCourseRouter(db) {
             filter["pendingIds.0"] = { $exists: false };
             filter.$expr = { $lte: [{ $size: "$studentIds" }, fields.capacity] };
             course = await duringPeriod(db, "create", edit);
-            if (course?.message) return fail(res, course.status, course.message);
+            if (course && course.message) return fail(res, course.status, course.message);
             if (!course && await courses.findOne({ id: req.params.id, teacherId: req.user.id })) {
                 return fail(res, 409, "已有登記時不可調整名額，且名額不可低於修課人數。");
             }

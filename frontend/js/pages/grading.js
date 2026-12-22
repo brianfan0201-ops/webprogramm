@@ -39,7 +39,8 @@ function renderSubmissionAttempt(submission, attemptNumber, latest = false) {
     );
     addText(section, "p", "繳交時間：" + formatDate(submission.submittedAt));
     if (submission.text) addText(section, "p", submission.text);
-    for (const file of submission.files || []) {
+    if (!submission.files) return section;
+    for (const file of submission.files) {
         const link = document.createElement("a");
         link.className = "attachment-item";
         link.textContent = file.filename || "下載繳交檔案";
@@ -56,7 +57,8 @@ function renderSubmission(row, assignment) {
     card.className = "card grading-card";
     addText(card, "h3", row.student.name);
     addText(card, "p", row.student.email);
-    const history = row.submissions?.length ? row.submissions : [row.submission];
+    let history = row.submissions;
+    if (!history || history.length === 0) history = [row.submission];
     const latestSubmission = row.submission || history[0];
     addText(card, "p", "繳交次數：" + history.length);
     card.append(renderSubmissionAttempt(latestSubmission, history.length, true));
@@ -99,7 +101,7 @@ function renderSubmission(row, assignment) {
     feedback.name = "feedback";
     feedback.rows = 3;
     feedback.maxLength = 2000;
-    feedback.value = row.grade?.feedback || "";
+    if (row.grade && row.grade.feedback) feedback.value = row.grade.feedback;
     feedbackLabel.append(feedback);
     form.append(feedbackLabel);
 

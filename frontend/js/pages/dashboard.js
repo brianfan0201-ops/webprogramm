@@ -24,7 +24,15 @@ function showView() {
     const courses = hash === "#course-list";
     const selecting = hash === "#selection" && !teacher;
     const home = !courses && !selecting;
-    const view = courses ? "course-list" : selecting ? "selection" : "home";
+    let view = "home";
+    let pageTitle = "個人首頁";
+    if (courses) {
+        view = "course-list";
+        pageTitle = "我的課程";
+    } else if (selecting) {
+        view = "selection";
+        pageTitle = "選課與結果";
+    }
     main.dataset.view = view;
     banner.hidden = overview.hidden = schedule.hidden = !home;
     homeError.hidden = !home || !homeError.textContent;
@@ -35,7 +43,7 @@ function showView() {
         if (link.hash === "#" + view) link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");
     }
-    document.title = (courses ? "我的課程" : selecting ? "選課與結果" : "個人首頁") + " | MiniClass";
+    document.title = pageTitle + " | MiniClass";
 }
 
 // 將焦點移到主要內容並捲回頁首，方便從新區塊開始瀏覽。
@@ -125,9 +133,10 @@ function renderCourseList() {
     const keyword = searchInput.value.trim().toLowerCase();
     list.replaceChildren();
     listStatus.textContent = "";
-    document.getElementById("course-empty-state").hidden = !!listError.textContent || myCourses.length > 0;
+    document.getElementById("course-empty-state").hidden = Boolean(listError.textContent) || myCourses.length > 0;
     for (const course of myCourses) {
-        const text = [course.name, course.number, user.role === "teacher" ? user.name : course.teacherName].join(" ");
+        const teacherName = user.role === "teacher" ? user.name : course.teacherName;
+        const text = [course.name, course.number, teacherName].join(" ");
         if (text.toLowerCase().includes(keyword)) list.append(makeCourseCard(course, user));
     }
     if (keyword && myCourses.length > 0) {
@@ -155,7 +164,9 @@ let lastSnapshot = "";
 
 // 依開放標記與開始時間判斷時段為開放中、尚未開始或已關閉。
 function periodState(period) {
-    return period.open ? "開放中" : period.startAt ? "尚未開始" : "已關閉";
+    if (period.open) return "開放中";
+    if (period.startAt) return "尚未開始";
+    return "已關閉";
 }
 
 // 將時段狀態、起訖時間和重複週期整理成頁面提示。
@@ -177,15 +188,28 @@ function showPeriod(kind, label) {
 
 // 依角色統計課程與選課狀態，顯示最多三門課的捷徑和重要時段。
 function renderOverview(teacher) {
-    // 教師加總各課待分發人次，學生則篩出本人待分發的課程計數。
-    const pending = teacher ? myCourses.reduce((count, c) => count + c.pendingCount, 0)
-        : catalog.filter(c => c.pending).length;
-    // 教師加總修課人次，學生則統計開放中、尚未登記且有名額的課程。
-    const total = teacher ? myCourses.reduce((count, c) => count + c.memberCount, 0)
-        : catalog.filter(c => periods?.select.open && !c.pending && c.memberCount < c.capacity).length;
-    document.getElementById("course-label").textContent = teacher ? "開設課程" : "修讀課程";
-    document.getElementById("total-label").textContent = teacher ? "修課人次" : "可登記課程";
-    document.getElementById("pending-label").textContent = teacher ? "待分發人次" : "待分發";
+    let pending = 0;
+    let total = 0;
+    if (teacher) {
+        for (const course of myCourses) {
+            pending += course.pendingCount;
+            total += course.memberCount;
+        }
+        document.getElementById("course-label").textContent = "開設課程";
+        document.getElementById("total-label").textContent = "修課人次";
+        document.getElementById("pending-label").textContent = "待分發人次";
+    } else {
+        for (const course of catalog) {
+            if (course.pending) {
+                pending++;
+            } else if (periods && periods.select.open && course.memberCount < course.capacity) {
+                total++;
+            }
+        }
+        document.getElementById("course-label").textContent = "修讀課程";
+        document.getElementById("total-label").textContent = "可登記課程";
+        document.getElementById("pending-label").textContent = "待分發";
+    }
     document.getElementById("course-count").textContent = periods ? myCourses.length : "—";
     document.getElementById("total-count").textContent = periods ? total : "—";
     document.getElementById("pending-count").textContent = periods ? pending : "—";
@@ -205,7 +229,7 @@ function renderOverview(teacher) {
         windows.textContent = "暫時無法讀取時段。";
         return;
     }
-    const courses = [...myCourses];
+    const courses = myCourses.slice();
     // 教師首頁依待分發人數由多到少排列課程。
     if (teacher) courses.sort((a, b) => b.pendingCount - a.pendingCount);
     for (const course of courses.slice(0, 3)) {
@@ -224,7 +248,8 @@ function renderOverview(teacher) {
         ? "尚未開設課程。開課時段內可到「我的課程」建立第一門課。"
         : "尚未加入課程。選課中選後，這裡會顯示課程捷徑。";
 
-    for (const kind of teacher ? ["create", "select"] : ["select"]) {
+    const periodKinds = teacher ? ["create", "select"] : ["select"];
+    for (const kind of periodKinds) {
         const period = periods[kind];
         const row = document.createElement("div");
         row.className = "overview-window";
@@ -234,8 +259,12 @@ function renderOverview(teacher) {
         row.dataset.open = String(period.open);
         let note = period.open ? "由管理員手動截止" : "尚未安排下一次開放時間";
         if (period.endAt) {
-            note = (period.open ? "截止 " : "開放 ") + formatTime.format(new Date(period.open ? period.endAt : period.startAt));
-            if (!period.open) note += " 至 " + formatTime.format(new Date(period.endAt));
+            const end = formatTime.format(new Date(period.endAt));
+            if (period.open) {
+                note = "截止 " + end;
+            } else {
+                note = "開放 " + formatTime.format(new Date(period.startAt)) + " 至 " + end;
+            }
             if (period.repeatDays) note += " · 每 " + period.repeatDays + " 天重複";
         }
         row.querySelector("p").textContent = note;
@@ -267,23 +296,34 @@ function renderResults(results, changes = []) {
     // 從選課目錄篩出本人已登記且仍待分發的課程。
     const pending = catalog.filter(course => course.pending);
     // 合併名單異動與分發紀錄，依異動或截止時間由新到舊排序。
-    const history = [...changes, ...results].sort((a, b) =>
-        (b.changedAt || b.closedAt).localeCompare(a.changedAt || a.closedAt));
+    const history = changes.concat(results);
+    history.sort((a, b) => {
+        const firstTime = a.changedAt || a.closedAt;
+        const secondTime = b.changedAt || b.closedAt;
+        return secondTime.localeCompare(firstTime);
+    });
     const labels = {
         pending: "待分發", won: "已中選", lost: "未中選", withdraw: "已退選", remove: "已移除"
     };
     const ended = new Set();
-    for (const item of [...pending, ...history]) {
+    for (const item of pending.concat(history)) {
         let detail = "截止前可取消登記，截止後公布結果";
         if (!item.pending) {
             const time = formatTime.format(new Date(item.changedAt || item.closedAt));
-            const source = item.changedAt ? "管理員辦理" : item.lottery ? "超額抽籤" : "全員錄取";
+            let source = "全員錄取";
+            if (item.changedAt) source = "管理員辦理";
+            else if (item.lottery) source = "超額抽籤";
             detail = time + "（GMT+8） · " + source;
         }
         const row = selectionRow(container, item, detail);
         const status = document.createElement("span");
         status.className = "result-label";
-        const state = item.action || (item.pending ? "pending" : item.won ? "won" : "lost");
+        let state = item.action;
+        if (!state) {
+            if (item.pending) state = "pending";
+            else if (item.won) state = "won";
+            else state = "lost";
+        }
         status.dataset.result = state;
         // 由新到舊瀏覽，已結束的舊梯次仍保留當時的分發結果。
         if (item.changedAt) ended.add(item.courseId);
@@ -316,16 +356,20 @@ function renderCatalog() {
     catalogList.replaceChildren();
     for (const course of catalog) {
         // 將課名和課號轉成小寫，任一欄包含關鍵字就保留該課程。
-        if (![course.name, course.number].some(value => value.toLowerCase().includes(keyword))) continue;
+        const nameMatches = course.name.toLowerCase().includes(keyword);
+        const numberMatches = course.number.toLowerCase().includes(keyword);
+        if (!nameMatches && !numberMatches) continue;
         const remaining = course.capacity - course.memberCount;
         const row = selectionRow(catalogList, course, course.teacherName + " · 剩餘 " + remaining +
             " / " + course.capacity + " 名 · 已登記 " + course.pendingCount + " 人");
         const button = document.createElement("button");
         button.type = "button";
         button.className = "btn btn-primary";
-        button.disabled = saving || course.pending || !remaining || !periods?.select.open;
-        button.textContent = course.pending ? "已登記" : !remaining ? "已額滿" :
-            !periods?.select.open ? "未開放" : "登記選課";
+        button.disabled = saving || course.pending || !remaining || !periods || !periods.select.open;
+        if (course.pending) button.textContent = "已登記";
+        else if (!remaining) button.textContent = "已額滿";
+        else if (!periods || !periods.select.open) button.textContent = "未開放";
+        else button.textContent = "登記選課";
         button.setAttribute("aria-label", button.textContent + " " + course.name);
         // 點擊登記按鈕時，將該列的課程識別碼交給選課流程。
         button.addEventListener("click", () => submitRegistration({ courseId: course.id }));
@@ -336,10 +380,10 @@ function renderCatalog() {
 
 // 依儲存進度與開放時段啟停開課、登記和取消按鈕。
 function updateControls() {
-    createButton.disabled = confirmCreate.disabled = saving || !periods?.create.open;
-    confirmJoin.disabled = saving || !periods?.select.open;
+    createButton.disabled = confirmCreate.disabled = saving || !periods || !periods.create.open;
+    confirmJoin.disabled = saving || !periods || !periods.select.open;
     for (const button of document.getElementById("selection-results").querySelectorAll("button")) {
-        button.disabled = saving || !periods?.select.open;
+        button.disabled = saving || !periods || !periods.select.open;
     }
 }
 
@@ -347,14 +391,16 @@ function updateControls() {
 async function refreshCourseList(force = false) {
     document.getElementById("welcome-message").textContent = today.format(new Date());
     const version = ++listVersion;
-    const teacher = getCurrentUser()?.role === "teacher";
+    const user = getCurrentUser();
+    const teacher = user && user.role === "teacher";
     try {
         const data = await getDashboard();
         if (version !== listVersion) return;
         const snapshot = JSON.stringify(data);
         if (!force && lastSnapshot === snapshot) return;
         lastSnapshot = snapshot;
-        if (periods?.select.roundId !== data.periods.select.roundId) {
+        const previousRound = periods ? periods.select.roundId : undefined;
+        if (previousRound !== data.periods.select.roundId) {
             selectionMessage.textContent = joinError.textContent = "";
         }
         periods = data.periods;
@@ -405,7 +451,7 @@ createForm.querySelector("[data-action]").addEventListener("click", () => {
 // 在開放時段送出開課資料，成功後刷新清單並顯示加入代碼。
 createForm.addEventListener("submit", async event => {
     event.preventDefault();
-    if (saving || !periods?.create.open) return;
+    if (saving || !periods || !periods.create.open) return;
     saving = true;
     updateControls();
     const fields = createForm.elements;
@@ -427,7 +473,7 @@ createForm.addEventListener("submit", async event => {
 
 // 帶入當前梯次登記或取消選課，完成後重新整理課程與結果。
 async function submitRegistration(fields, cancel = false) {
-    if (saving || !periods?.select.open) return;
+    if (saving || !periods || !periods.select.open) return;
     saving = true;
     updateControls();
     renderCatalog();
